@@ -44,10 +44,15 @@
             android:taskAffinity=""
             android:turnScreenOn="true" />
 
-        <!-- The reminder alarm, the notification buttons, and system events that need a reschedule.
-             Android still delivers its own broadcasts to a non-exported receiver. -->
+        <!-- The reminder alarm and the notification buttons; only this app can trigger it -->
         <receiver
             android:name=".AlertReceiver"
+            android:exported="false" />
+
+        <!-- Alarms are lost on restart, and clock changes move them. Android still delivers its own broadcasts to a
+             non-exported receiver. -->
+        <receiver
+            android:name=".SystemEventReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

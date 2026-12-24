@@ -4,8 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import java.time.LocalDate
+import kotlinx.coroutines.Job
 
-/** Handle the reminder alarm, the Done and test buttons, and restarts, app updates and clock changes */
+/** Handle the reminder alarm and the Done and test buttons */
 class AlertReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_WAKE = "com.nagminder.app.WAKE"
@@ -36,8 +37,17 @@ class AlertReceiver : BroadcastReceiver() {
             ACTION_TEST -> return Notifier.postTest(context, AlertStyle.valueOf(subject))
             else -> context.engine.refresh()
         }
-        // Keeps the phone awake until the change is saved and the next alarm is set
-        val pending = goAsync()
-        job.invokeOnCompletion { pending.finish() }
+        finishAfter(job)
     }
+}
+
+/** Reschedule after a restart, an app update or a clock change */
+class SystemEventReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = finishAfter(context.engine.refresh())
+}
+
+/** Keep the phone awake until the engine has saved the change and set the next alarm */
+private fun BroadcastReceiver.finishAfter(job: Job) {
+    val pending = goAsync()
+    job.invokeOnCompletion { pending.finish() }
 }
