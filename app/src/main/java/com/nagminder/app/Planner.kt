@@ -1,0 +1,182 @@
+package com.nagminder.app
+
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/**
+ * One task on one date it is due
+ *
+ * @property firstAt the first alert, after quiet hours are applied
+ * @property cutoffAt when repeating stops and the task counts as missed
+ */
+data class Occurrence(val task: Task, val date: LocalDate, val firstAt: ZonedDateTime, val cutoffAt: ZonedDateTime)
+
+/** Where an [Occurrence] stands at some moment */
+sealed interface OccurrenceState {
+    data object Upcoming : OccurrenceState
+
+    /**
+     * @property count the current reminder, starting at 1
+     * @property since when the current reminder came due
+     */
+    data class Nagging(val count: Int, val since: ZonedDateTime) : OccurrenceState
+    data class Done(val at: LocalDateTime) : OccurrenceState
+    data object Missed : OccurrenceState
+}
+
+/** A reminder to post */
+data class Due(val task: Task, val date: LocalDate, val count: Int, val firstAt: ZonedDateTime)
+
+/**
+ * What the app owes right now and when to look again
+ *
+ * @property postNow reminders to alert for now
+ * @property clearNow ids of tasks that must not have a notification: done, paused, deleted, not due or past the cutoff
+ * @property nextWake the earliest future time anything is owed, or null when nothing is scheduled
+ * @property nextWakeIsAlarm whether an Alarm-style reminder is due at [nextWake]
+ */
+data class Plan(
+    val postNow: List<Due>,
+    val clearNow: List<String>,
+    val nextWake: ZonedDateTime?,
+    val nextWakeIsAlarm: Boolean,
+)
+
+private data class Wake(val at: ZonedDateTime, val isAlarm: Boolean)
+
+/**
+ * Decide what to post, what to clear and when to wake up next
+ *
+ * This runs on every change and app open, not just when a reminder is due, so [alertedAt] keeps a reminder that has
+ * already sounded from sounding again.
+ *
+ * @param tasks all tasks
+ * @param completions the recorded completions
+ * @param settings the user's [Settings]
+ * @param now the current time in the phone's time zone
+ * @param alertedAt when each task with a live reminder last alerted, by task id
+ * @return the [Plan]
+ */
+fun plan(
+    tasks: List<Task>,
+    completions: List<Completion>,
+    settings: Settings,
+    now: ZonedDateTime,
+    alertedAt: Map<String, Instant> = emptyMap(),
+): Plan {
+    val today = now.toLocalDate()
+    val nagging = tasks.mapNotNull { task ->
+        val occurrence = occurrence(task, today, settings, now.zone) ?: return@mapNotNull null
+        val state = occurrence.state(completions, settings, now) as? OccurrenceState.Nagging ?: return@mapNotNull null
+        Due(task, today, state.count, occurrence.firstAt) to state.since
+    }
+    val postNow = nagging.filter { (due, since) ->
+        val alerted = alertedAt[due.task.id]
+        // An alert time in the future means the clock was moved back, so it says nothing about this reminder
+        alerted == null || alerted < since.toInstant() || alerted > now.toInstant()
+    }
+    val wakes = tasks.mapNotNull { task ->
+        // Seven days ahead is the same weekday again, for a task whose turn today is over
+        (0L..7L).firstNotNullOfOrNull { days ->
+            occurrence(task, today.plusDays(days), settings, now.zone)?.nextWake(completions, settings, now)
+        }
+    }
+    val nextWake = wakes.minOfOrNull(Wake::at)
+    return Plan(
+        postNow = postNow.map { (due, _) -> due },
+        clearNow = (tasks.map(Task::id) + alertedAt.keys).distinct() - nagging.map { (due, _) -> due.task.id }.toSet(),
+        nextWake = nextWake,
+        nextWakeIsAlarm = wakes.any { wake -> wake.at == nextWake && wake.isAlarm },
+    )
+}
+
+/**
+ * Find a task's occurrence on a date
+ *
+ * @param task the [Task]
+ * @param date the date to check
+ * @param settings the user's [Settings]
+ * @param zone the phone's time zone
+ * @return the occurrence, or null when the task is paused or not due that day
+ */
+fun occurrence(task: Task, date: LocalDate, settings: Settings, zone: ZoneId): Occurrence? {
+    if (!task.enabled || date.dayOfWeek !in task.days) return null
+    val cutoffAt = if (settings.cutoff == LocalTime.MIDNIGHT) date.plusDays(1).atStartOfDay(zone)
+    else date.atTime(settings.cutoff).atZone(zone)
+    return Occurrence(task, date, date.atTime(maxOf(task.time, settings.quietUntil)).atZone(zone), cutoffAt)
+}
+
+/**
+ * Work out where an occurrence stands
+ *
+ * @param completions the recorded completions
+ * @param settings the user's [Settings]
+ * @param now the current time
+ * @return the state
+ */
+fun Occurrence.state(completions: List<Completion>, settings: Settings, now: ZonedDateTime): OccurrenceState {
+    val completion = completions.firstOrNull { completion -> completion.taskId == task.id && completion.date == date }
+    return when {
+        completion != null -> OccurrenceState.Done(completion.completedAt)
+        !now.isBefore(cutoffAt) -> OccurrenceState.Missed
+        now.isBefore(firstAt) -> OccurrenceState.Upcoming
+        !task.nag -> OccurrenceState.Nagging(1, firstAt)
+        else -> {
+            // Elapsed time, not clock time, so a daylight-saving change neither skips nor doubles a reminder
+            val repeats = Duration.between(firstAt, now).toMinutes() / settings.nagIntervalMinutes
+            OccurrenceState.Nagging(repeats.toInt() + 1, firstAt.plusMinutes(repeats * settings.nagIntervalMinutes))
+        }
+    }
+}
+
+private fun Occurrence.nextWake(completions: List<Completion>, settings: Settings, now: ZonedDateTime): Wake? {
+    val nextAlert = when (val state = state(completions, settings, now)) {
+        is OccurrenceState.Done, OccurrenceState.Missed -> return null
+        OccurrenceState.Upcoming -> firstAt
+        is OccurrenceState.Nagging ->
+            if (task.nag) state.since.plusMinutes(settings.nagIntervalMinutes.toLong()) else cutoffAt
+    }
+    // Past the last reminder there is still one wake, to clear the notification at the cutoff
+    return if (nextAlert.isBefore(cutoffAt)) Wake(nextAlert, task.alertStyle == AlertStyle.ALARM)
+    else Wake(cutoffAt, isAlarm = false)
+}
+
+/**
+ * List the tasks that were due on a date and never done
+ *
+ * shortcut: judged by each task's current days and pause state, so a task edited since then can be listed wrongly;
+ * upgrade by storing missed occurrences if that matters
+ *
+ * @param data the saved data
+ * @param date a past date
+ * @return the missed tasks
+ */
+fun missedOn(data: AppData, date: LocalDate): List<Task> = data.tasks.filter { task ->
+    task.enabled && date.dayOfWeek in task.days && !task.createdAt.toLocalDate().isAfter(date) &&
+        !data.isDone(task.id, date)
+}
+
+/** Check that a time of day comes before the cutoff, where midnight is the end of the day */
+fun LocalTime.isBeforeCutoff(cutoff: LocalTime): Boolean = cutoff == LocalTime.MIDNIGHT || this < cutoff
+
+/**
+ * Explain why settings would stop a reminder from ever firing
+ *
+ * @param settings the [Settings] to check
+ * @param tasks all tasks
+ * @return the reason, or null when the settings work
+ */
+fun settingsProblem(settings: Settings, tasks: List<Task>): String? {
+    val tooLate = tasks.firstOrNull { task -> task.enabled && !task.time.isBeforeCutoff(settings.cutoff) }
+    return when {
+        !settings.quietUntil.isBeforeCutoff(settings.cutoff) ->
+            "\"Don't notify before\" must be earlier than \"Stop repeating at\""
+        tooLate != null -> "\"${tooLate.name}\" is due at ${tooLate.time.label()}, after that. Change its time first."
+        else -> null
+    }
+}

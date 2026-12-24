@@ -1,0 +1,79 @@
+package com.nagminder.app
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+/** How a task gets attention */
+enum class AlertStyle(val label: String, val description: String) {
+    SILENT("Silent", "Shows in the notification shade only. No sound or vibration."),
+    VIBRATE("Vibrate", "Vibrates and pops up on screen."),
+    ALARM("Alarm", "Plays the alarm sound until you respond, and fills the screen when the phone is locked."),
+}
+
+/** Color theme choices */
+enum class ThemeMode(val label: String) {
+    SYSTEM("System default"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+/**
+ * Hold a task that repeats every week on its chosen days
+ *
+ * @property time first notification of the day, unless quiet hours push it later
+ * @property nag true to repeat until done or the cutoff, false to notify once
+ * @property enabled false while the task is paused
+ */
+data class Task(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val notes: String? = null,
+    val days: Set<DayOfWeek>,
+    val time: LocalTime,
+    val alertStyle: AlertStyle = AlertStyle.VIBRATE,
+    val nag: Boolean = true,
+    val enabled: Boolean = true,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+)
+
+/** Record that a task was done for one date */
+data class Completion(val taskId: String, val date: LocalDate, val completedAt: LocalDateTime)
+
+/** Everything saved in the data file */
+data class AppData(val tasks: List<Task> = emptyList(), val completions: List<Completion> = emptyList()) {
+    /** Check whether a task was marked done for a date */
+    fun isDone(taskId: String, date: LocalDate): Boolean =
+        completions.any { completion -> completion.taskId == taskId && completion.date == date }
+}
+
+/**
+ * Hold the user's settings
+ *
+ * @property quietUntil no notifications before this time of day
+ * @property nagIntervalMinutes one of [NAG_INTERVALS]
+ * @property cutoff when repeating stops; midnight means the end of the day
+ */
+data class Settings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val quietUntil: LocalTime = LocalTime.of(9, 0),
+    val nagIntervalMinutes: Int = 60,
+    val cutoff: LocalTime = LocalTime.MIDNIGHT,
+)
+
+val NAG_INTERVALS = listOf(15, 30, 60, 120)
+
+private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
+
+/** Format a time such as 9:00 AM */
+fun LocalTime.label(): String = format(TIME_FORMAT)
+
+/** Format one of [NAG_INTERVALS], such as "30 min" or "2 hours" */
+fun intervalLabel(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes == 60 -> "1 hour"
+    else -> "${minutes / 60} hours"
+}
