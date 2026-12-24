@@ -22,12 +22,15 @@ private val DATA = AppData(
             time = LocalTime.of(7, 30),
             alertStyle = AlertStyle.ALARM,
             nag = false,
+            window = DateWindow(TODAY, TODAY.plusWeeks(8)),
+            groupId = "group-1",
             enabled = false,
             createdAt = LocalDateTime.of(2026, 12, 1, 8, 0),
         ),
         Task(id = "task-2", name = "Dishes", days = DayOfWeek.entries.toSet(), time = LocalTime.MIDNIGHT),
     ),
     completions = listOf(Completion("task-1", TODAY, TODAY.atTime(10, 42))),
+    groups = listOf(Group("group-1", "Spring League", DateWindow(end = TODAY)), Group("group-2", "Home")),
 )
 
 /** Tests for [Store] */
@@ -41,6 +44,20 @@ internal class StoreTest {
 
         assertThat(Store.load(directory)).isEqualTo(DATA)
         assertThat(directory.list()).containsExactly("data.json")
+    }
+
+    @Test
+    fun loadTestSavedBeforeGroups() {
+        File(directory, "data.json").writeText(
+            """{"version": 1, "completions": [], "tasks": [{"id": "a", "name": "Trash", "notes": null,
+                "days": ["MONDAY"], "time": "10:00", "alertStyle": "ALARM", "nag": true, "enabled": true,
+                "createdAt": "2026-12-01T08:00"}]}""",
+        )
+
+        val task = Store.load(directory).tasks.single()
+        assertThat(task.name).isEqualTo("Trash")
+        assertThat(task.window).isEqualTo(DateWindow())
+        assertThat(task.groupId).isNull()
     }
 
     @Test

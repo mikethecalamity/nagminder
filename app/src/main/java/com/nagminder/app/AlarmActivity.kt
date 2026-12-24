@@ -42,6 +42,7 @@ import java.time.LocalDate
 class AlarmActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_DATE = "date"
+        private const val EXTRA_GROUP = "group"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_NOTES = "notes"
         private const val EXTRA_REMINDER = "reminder"
@@ -51,12 +52,14 @@ class AlarmActivity : ComponentActivity() {
          *
          * @param context the [Context] to use
          * @param due the reminder to show
+         * @param groupName the name of the task's group, or null
          * @return the [Intent]
          */
-        fun intent(context: Context, due: Due): Intent = Intent(context, AlarmActivity::class.java)
+        fun intent(context: Context, due: Due, groupName: String?): Intent = Intent(context, AlarmActivity::class.java)
             .setData(Notifier.taskUri(due.task.id))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(EXTRA_DATE, due.date.toString())
+            .putExtra(EXTRA_GROUP, groupName)
             .putExtra(EXTRA_NAME, due.task.name)
             .putExtra(EXTRA_NOTES, due.task.notes)
             .putExtra(EXTRA_REMINDER, due.reminderText())
@@ -65,6 +68,7 @@ class AlarmActivity : ComponentActivity() {
     private data class Ringing(
         val taskId: String,
         val date: LocalDate,
+        val groupName: String?,
         val name: String,
         val notes: String?,
         val reminder: String,
@@ -84,14 +88,14 @@ class AlarmActivity : ComponentActivity() {
             LaunchedEffect(data) { keep { alarm -> !data.isDone(alarm.taskId, alarm.date) } }
             NagMinderTheme(isDark(settings.themeMode)) {
                 ringing.firstOrNull()?.let { alarm ->
-                    BackHandler { silence(alarm) }
+                    BackHandler { snooze(alarm) }
                     AlarmPage(
-                        alarm.name, alarm.notes, alarm.reminder,
+                        alarm.groupName, alarm.name, alarm.notes, alarm.reminder,
                         onDone = {
                             engine.markDone(alarm.taskId, alarm.date)
                             silence(alarm)
                         },
-                        onNotNow = { silence(alarm) },
+                        onSnooze = { snooze(alarm) },
                     )
                 }
             }
@@ -107,6 +111,7 @@ class AlarmActivity : ComponentActivity() {
         val alarm = Ringing(
             taskId = intent.data?.schemeSpecificPart ?: return finish(),
             date = LocalDate.parse(intent.getStringExtra(EXTRA_DATE)),
+            groupName = intent.getStringExtra(EXTRA_GROUP),
             name = intent.getStringExtra(EXTRA_NAME).orEmpty(),
             notes = intent.getStringExtra(EXTRA_NOTES),
             reminder = intent.getStringExtra(EXTRA_REMINDER).orEmpty(),
@@ -115,7 +120,12 @@ class AlarmActivity : ComponentActivity() {
         ringing = ringing.filter { existing -> existing.date == alarm.date && existing.taskId != alarm.taskId } + alarm
     }
 
-    /** Stop an alarm's sound and move on; its next repeat still comes unless it was marked done */
+    private fun snooze(alarm: Ringing) {
+        engine.snooze(alarm.taskId)
+        silence(alarm)
+    }
+
+    /** Stop an alarm's sound and move on to the next one waiting */
     private fun silence(alarm: Ringing) {
         Notifier.cancel(this, alarm.taskId)
         keep { existing -> existing != alarm }
@@ -128,7 +138,14 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmPage(name: String, notes: String?, reminder: String, onDone: () -> Unit, onNotNow: () -> Unit) {
+private fun AlarmPage(
+    groupName: String?,
+    name: String,
+    notes: String?,
+    reminder: String,
+    onDone: () -> Unit,
+    onSnooze: () -> Unit,
+) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier.safeDrawingPadding().padding(24.dp),
@@ -146,6 +163,9 @@ private fun AlarmPage(name: String, notes: String?, reminder: String, onDone: ()
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(64.dp),
                 )
+                groupName?.let {
+                    Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                }
                 Text(name, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
                 notes?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
                 Text(
@@ -157,8 +177,8 @@ private fun AlarmPage(name: String, notes: String?, reminder: String, onDone: ()
             Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
                 Text("Done", style = MaterialTheme.typography.headlineSmall)
             }
-            OutlinedButton(onClick = onNotNow, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
-                Text("Not now", style = MaterialTheme.typography.headlineSmall)
+            OutlinedButton(onClick = onSnooze, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
+                Text("Snooze", style = MaterialTheme.typography.headlineSmall)
             }
         }
     }

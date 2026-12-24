@@ -32,6 +32,8 @@ object Store {
                 put("time", task.time.toString())
                 put("alertStyle", task.alertStyle.name)
                 put("nag", task.nag)
+                putWindow(task.window)
+                put("groupId", task.groupId ?: JSONObject.NULL)
                 put("enabled", task.enabled)
                 put("createdAt", task.createdAt.toString())
             }
@@ -41,6 +43,13 @@ object Store {
                 put("taskId", completion.taskId)
                 put("date", completion.date.toString())
                 put("completedAt", completion.completedAt.toString())
+            }
+        }))
+        put("groups", JSONArray(data.groups.map { group ->
+            JSONObject().apply {
+                put("id", group.id)
+                put("name", group.name)
+                putWindow(group.window)
             }
         }))
     }.toString()
@@ -60,11 +69,13 @@ object Store {
                 Task(
                     id = task.getString("id"),
                     name = task.getString("name"),
-                    notes = if (task.isNull("notes")) null else task.getString("notes"),
+                    notes = task.stringOrNull("notes"),
                     days = (0 until days.length()).map { index -> DayOfWeek.valueOf(days.getString(index)) }.toSet(),
                     time = LocalTime.parse(task.getString("time")),
                     alertStyle = AlertStyle.valueOf(task.getString("alertStyle")),
                     nag = task.getBoolean("nag"),
+                    window = task.window(),
+                    groupId = task.stringOrNull("groupId"),
                     enabled = task.getBoolean("enabled"),
                     createdAt = LocalDateTime.parse(task.getString("createdAt")),
                 )
@@ -75,6 +86,10 @@ object Store {
                     date = LocalDate.parse(completion.getString("date")),
                     completedAt = LocalDateTime.parse(completion.getString("completedAt")),
                 )
+            },
+            // Missing in files saved before 0.2.0
+            groups = (json.optJSONArray("groups") ?: JSONArray()).objects().map { group ->
+                Group(group.getString("id"), group.getString("name"), group.window())
             },
         )
     }
@@ -129,6 +144,16 @@ object Store {
         val oldest = today.minusDays(COMPLETION_DAYS_KEPT)
         return data.copy(completions = data.completions.filterNot { completion -> completion.date.isBefore(oldest) })
     }
+
+    private fun JSONObject.putWindow(window: DateWindow) {
+        put("startDate", window.start?.toString() ?: JSONObject.NULL)
+        put("endDate", window.end?.toString() ?: JSONObject.NULL)
+    }
+
+    private fun JSONObject.window() =
+        DateWindow(stringOrNull("startDate")?.let(LocalDate::parse), stringOrNull("endDate")?.let(LocalDate::parse))
+
+    private fun JSONObject.stringOrNull(key: String): String? = if (isNull(key)) null else getString(key)
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)
 }

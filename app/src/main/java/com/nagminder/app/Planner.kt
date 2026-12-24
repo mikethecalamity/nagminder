@@ -36,7 +36,7 @@ data class Due(val task: Task, val date: LocalDate, val count: Int, val firstAt:
  * What the app owes right now and when to look again
  *
  * @property postNow reminders to alert for now
- * @property clearNow ids of tasks that must not have a notification: done, paused, deleted, not due or past the cutoff
+ * @property clearNow ids of tasks that must not have a notification: done, snoozed, paused, deleted or not due now
  * @property nextWake the earliest future time anything is owed, or null when nothing is scheduled
  * @property nextWakeIsAlarm whether an Alarm-style reminder is due at [nextWake]
  */
@@ -47,6 +47,9 @@ data class Plan(
     val nextWakeIsAlarm: Boolean,
 )
 
+/** The longest snooze; anything further ahead means the clock was moved back */
+private val MAX_SNOOZE: Duration = Duration.ofMinutes(NAG_INTERVALS.max().toLong())
+
 private data class Wake(val at: ZonedDateTime, val isAlarm: Boolean)
 
 /**
@@ -55,11 +58,12 @@ private data class Wake(val at: ZonedDateTime, val isAlarm: Boolean)
  * This runs on every change and app open, not just when a reminder is due, so [alertedAt] keeps a reminder that has
  * already sounded from sounding again.
  *
- * @param tasks all tasks
+ * @param tasks all tasks, with the dates they really run
  * @param completions the recorded completions
  * @param settings the user's [Settings]
  * @param now the current time in the phone's time zone
  * @param alertedAt when each task with a live reminder last alerted, by task id
+ * @param snoozedUntil when each snoozed task may alert again, by task id
  * @return the [Plan]
  */
 fun plan(
@@ -68,9 +72,12 @@ fun plan(
     settings: Settings,
     now: ZonedDateTime,
     alertedAt: Map<String, Instant> = emptyMap(),
+    snoozedUntil: Map<String, Instant> = emptyMap(),
 ): Plan {
+    val snoozed = snoozedUntil.filterValues { until -> until.isSnoozeAt(now) }
     val today = now.toLocalDate()
     val nagging = tasks.mapNotNull { task ->
+        if (task.id in snoozed) return@mapNotNull null
         val occurrence = occurrence(task, today, settings, now.zone) ?: return@mapNotNull null
         val state = occurrence.state(completions, settings, now) as? OccurrenceState.Nagging ?: return@mapNotNull null
         Due(task, today, state.count, occurrence.firstAt) to state.since
@@ -81,9 +88,11 @@ fun plan(
         alerted == null || alerted < since.toInstant() || alerted > now.toInstant()
     }
     val wakes = tasks.mapNotNull { task ->
+        val from = maxOf(today, task.window.start ?: today)
         // Seven days ahead is the same weekday again, for a task whose turn today is over
         (0L..7L).firstNotNullOfOrNull { days ->
-            occurrence(task, today.plusDays(days), settings, now.zone)?.nextWake(completions, settings, now)
+            occurrence(task, from.plusDays(days), settings, now.zone)
+                ?.nextWake(completions, settings, now, snoozed[task.id])
         }
     }
     val nextWake = wakes.minOfOrNull(Wake::at)
@@ -93,6 +102,19 @@ fun plan(
         nextWake = nextWake,
         nextWakeIsAlarm = wakes.any { wake -> wake.at == nextWake && wake.isAlarm },
     )
+}
+
+/** Check whether a snooze that lasts until this time is still running */
+fun Instant.isSnoozeAt(now: ZonedDateTime): Boolean =
+    isAfter(now.toInstant()) && !isAfter(now.toInstant().plus(MAX_SNOOZE))
+
+/** Check whether a task is active and scheduled on a date */
+fun Task.isDueOn(date: LocalDate): Boolean = enabled && date.dayOfWeek in days && date in window
+
+/** Check whether a task's dates still hold any of its days, from a date on */
+fun Task.hasDaysLeft(from: LocalDate): Boolean {
+    val first = maxOf(from, window.start ?: from)
+    return (0L..6L).any { days -> isDueOn(first.plusDays(days)) }
 }
 
 /**
@@ -105,7 +127,7 @@ fun plan(
  * @return the occurrence, or null when the task is paused or not due that day
  */
 fun occurrence(task: Task, date: LocalDate, settings: Settings, zone: ZoneId): Occurrence? {
-    if (!task.enabled || date.dayOfWeek !in task.days) return null
+    if (!task.isDueOn(date)) return null
     val cutoffAt = if (settings.cutoff == LocalTime.MIDNIGHT) date.plusDays(1).atStartOfDay(zone)
     else date.atTime(settings.cutoff).atZone(zone)
     return Occurrence(task, date, date.atTime(maxOf(task.time, settings.quietUntil)).atZone(zone), cutoffAt)
@@ -134,12 +156,20 @@ fun Occurrence.state(completions: List<Completion>, settings: Settings, now: Zon
     }
 }
 
-private fun Occurrence.nextWake(completions: List<Completion>, settings: Settings, now: ZonedDateTime): Wake? {
+private fun Occurrence.nextWake(
+    completions: List<Completion>,
+    settings: Settings,
+    now: ZonedDateTime,
+    snoozedUntil: Instant?,
+): Wake? {
     val nextAlert = when (val state = state(completions, settings, now)) {
         is OccurrenceState.Done, OccurrenceState.Missed -> return null
         OccurrenceState.Upcoming -> firstAt
-        is OccurrenceState.Nagging ->
-            if (task.nag) state.since.plusMinutes(settings.nagIntervalMinutes.toLong()) else cutoffAt
+        is OccurrenceState.Nagging -> when {
+            snoozedUntil != null -> snoozedUntil.atZone(now.zone)
+            task.nag -> state.since.plusMinutes(settings.nagIntervalMinutes.toLong())
+            else -> cutoffAt
+        }
     }
     // Past the last reminder there is still one wake, to clear the notification at the cutoff
     return if (nextAlert.isBefore(cutoffAt)) Wake(nextAlert, task.alertStyle == AlertStyle.ALARM)
@@ -149,15 +179,15 @@ private fun Occurrence.nextWake(completions: List<Completion>, settings: Setting
 /**
  * List the tasks that were due on a date and never done
  *
- * shortcut: judged by each task's current days and pause state, so a task edited since then can be listed wrongly;
- * upgrade by storing missed occurrences if that matters
+ * shortcut: judged by each task's current days, dates and pause state, so a task edited since then can be listed
+ * wrongly; upgrade by storing missed occurrences if that matters
  *
  * @param data the saved data
  * @param date a past date
  * @return the missed tasks
  */
-fun missedOn(data: AppData, date: LocalDate): List<Task> = data.tasks.filter { task ->
-    task.enabled && date.dayOfWeek in task.days && !task.createdAt.toLocalDate().isAfter(date) &&
+fun missedOn(data: AppData, date: LocalDate): List<Task> = data.scheduledTasks.filter { task ->
+    task.isDueOn(date) && !task.createdAt.toLocalDate().isAfter(date) &&
         !data.isDone(task.id, date)
 }
 

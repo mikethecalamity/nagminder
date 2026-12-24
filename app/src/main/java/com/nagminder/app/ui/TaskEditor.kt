@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -42,9 +43,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nagminder.app.AlertStyle
+import com.nagminder.app.DateWindow
 import com.nagminder.app.OccurrenceState
 import com.nagminder.app.Task
 import com.nagminder.app.engine
+import com.nagminder.app.hasDaysLeft
 import com.nagminder.app.intervalLabel
 import com.nagminder.app.isBeforeCutoff
 import com.nagminder.app.label
@@ -66,6 +69,7 @@ import java.util.Locale
 fun TaskEditor(taskId: String, onClose: () -> Unit) {
     val engine = LocalContext.current.engine
     val settings by engine.settings.collectAsStateWithLifecycle()
+    val data by engine.data.collectAsStateWithLifecycle()
     val existing = remember { engine.data.value.tasks.firstOrNull { task -> task.id == taskId } }
 
     var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
@@ -74,8 +78,11 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
     var time by rememberSaveable { mutableStateOf(existing?.time ?: settings.quietUntil) }
     var alertStyle by rememberSaveable { mutableStateOf(existing?.alertStyle ?: AlertStyle.VIBRATE) }
     var nag by rememberSaveable { mutableStateOf(existing?.nag ?: true) }
+    var window by rememberSaveable { mutableStateOf(existing?.window ?: DateWindow()) }
+    var groupId by rememberSaveable { mutableStateOf(existing?.groupId) }
     var enabled by rememberSaveable { mutableStateOf(existing?.enabled ?: true) }
     var pickTime by remember { mutableStateOf(false) }
+    var addGroup by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val edited = Task(name = name.trim(), days = days, time = time).let { new ->
@@ -84,14 +91,18 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
             notes = notes.trim().ifBlank { null },
             alertStyle = alertStyle,
             nag = nag,
+            window = window,
+            groupId = groupId,
             enabled = enabled,
             createdAt = existing?.createdAt ?: new.createdAt,
         )
     }
     val inTime = time.isBeforeCutoff(settings.cutoff)
     val now = ZonedDateTime.now()
-    val startsToday = occurrence(edited, now.toLocalDate(), settings, now.zone)
-        ?.state(engine.data.value.completions, settings, now) is OccurrenceState.Nagging
+    val group = data.groupOf(edited)
+    val scheduled = edited.copy(window = group?.window ?: window)
+    val startsToday = occurrence(scheduled, now.toLocalDate(), settings, now.zone)
+        ?.state(data.completions, settings, now) is OccurrenceState.Nagging
 
     Scaffold(
         topBar = {
@@ -149,6 +160,31 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
             }
 
             Column {
+                Text("Group", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = group == null, onClick = { groupId = null }, label = { Text("None") })
+                    data.groups.sortedBy { choice -> choice.name.lowercase() }.forEach { choice ->
+                        FilterChip(
+                            selected = choice == group,
+                            onClick = { groupId = choice.id },
+                            label = { Text(choice.name) },
+                        )
+                    }
+                    AssistChip(onClick = { addGroup = true }, label = { Text("New group…") })
+                }
+            }
+
+            Column {
+                Text("Dates", style = MaterialTheme.typography.titleSmall)
+                if (group == null) DateWindowFields(window) { window = it }
+                else Note("Set by ${group.name}: ${group.window.label() ?: "all year"}")
+                if (days.isNotEmpty() && enabled && !scheduled.hasDaysLeft(now.toLocalDate())) {
+                    Note("None of the chosen days are left in these dates, so this task won't remind you.",
+                        MaterialTheme.colorScheme.error)
+                }
+            }
+
+            Column {
                 Text("Time", style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(onClick = { pickTime = true }) { Text(time.label()) }
                 when {
@@ -202,6 +238,15 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
         initial = time,
         onDismiss = { pickTime = false },
         onPick = { picked -> time = picked; pickTime = false },
+    )
+    if (addGroup) GroupDialog(
+        existing = null,
+        onDismiss = { addGroup = false },
+        onSave = { created ->
+            engine.saveGroup(created)
+            groupId = created.id
+            addGroup = false
+        },
     )
     if (confirmDelete) ConfirmDialog(
         title = "Delete ${existing?.name}?",

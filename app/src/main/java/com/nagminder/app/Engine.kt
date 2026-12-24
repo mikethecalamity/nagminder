@@ -2,6 +2,8 @@ package com.nagminder.app
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -41,10 +43,13 @@ val Context.engine: Engine get() = (applicationContext as NagMinderApp).engine
 class Engine(private val context: Context) {
     private companion object {
         const val ALERTED_PREFERENCES = "alerted"
+        const val SNOOZED_PREFERENCES = "snoozed"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val alertedPreferences = context.getSharedPreferences(ALERTED_PREFERENCES, Context.MODE_PRIVATE)
+    private val snoozedPreferences = context.getSharedPreferences(SNOOZED_PREFERENCES, Context.MODE_PRIVATE)
+    private val mutableSnoozedUntil = MutableStateFlow(snoozedPreferences.loadTimes())
     private val mutableData = MutableStateFlow(Store.prune(Store.load(context.filesDir), LocalDate.now()))
     private val mutableSettings = MutableStateFlow(SettingsStore.load(context))
 
@@ -52,17 +57,58 @@ class Engine(private val context: Context) {
 
     val settings: StateFlow<Settings> = mutableSettings.asStateFlow()
 
+    /** When each snoozed task may alert again, by task id; can hold snoozes that just ended */
+    val snoozedUntil: StateFlow<Map<String, Instant>> = mutableSnoozedUntil.asStateFlow()
+
     /** Bring the notifications and the alarm up to date; safe to call at any time */
     fun refresh(): Job = scope.launch { replan() }
 
     /**
-     * Add a task, or replace the one with the same id
+     * Add a task, or replace the one with the same id; its snooze ends, since the times may have changed
      *
      * @param task the [Task] to save
      */
     fun saveTask(task: Task): Job = change { data ->
+        saveSnoozedUntil(snoozedUntil.value - task.id)
         if (data.tasks.none { existing -> existing.id == task.id }) data.copy(tasks = data.tasks + task)
         else data.copy(tasks = data.tasks.map { existing -> if (existing.id == task.id) task else existing })
+    }
+
+    /**
+     * Add a group, or replace the one with the same id
+     *
+     * @param group the [Group] to save
+     */
+    fun saveGroup(group: Group): Job = change { data ->
+        if (data.groups.none { existing -> existing.id == group.id }) data.copy(groups = data.groups + group)
+        else data.copy(groups = data.groups.map { existing -> if (existing.id == group.id) group else existing })
+    }
+
+    /**
+     * Delete a group but keep its tasks, which take over its dates so a finished season does not start up again
+     *
+     * @param group the [Group] to delete
+     */
+    fun deleteGroup(group: Group): Job = change { data ->
+        data.copy(
+            tasks = data.scheduledTasks.map { task ->
+                if (task.groupId == group.id) task.copy(groupId = null) else task
+            },
+            groups = data.groups.filterNot { existing -> existing.id == group.id },
+        )
+    }
+
+    /**
+     * Silence a task for the snooze time in the settings; an unknown task changes nothing
+     *
+     * @param taskId the task id
+     */
+    fun snooze(taskId: String): Job = scope.launch {
+        if (data.value.tasks.any { task -> task.id == taskId }) {
+            val until = Instant.now().plus(Duration.ofMinutes(settings.value.snoozeMinutes.toLong()))
+            saveSnoozedUntil(snoozedUntil.value + (taskId to until))
+        }
+        replan()
     }
 
     /**
@@ -71,7 +117,7 @@ class Engine(private val context: Context) {
      * @param taskId the task id
      */
     fun deleteTask(taskId: String): Job = change { data ->
-        AppData(
+        data.copy(
             tasks = data.tasks.filterNot { task -> task.id == taskId },
             completions = data.completions.filterNot { completion -> completion.taskId == taskId },
         )
@@ -95,7 +141,7 @@ class Engine(private val context: Context) {
      * @param date the date it was due
      */
     fun undoDone(task: Task, date: LocalDate): Job = scope.launch {
-        if (task.nag) saveAlertedAt(loadAlertedAt() + (task.id to Instant.now()))
+        if (task.nag) alertedPreferences.saveTimes(alertedPreferences.loadTimes() + (task.id to Instant.now()))
         save(mutableData.value.run {
             copy(completions = completions.filterNot { done -> done.taskId == task.id && done.date == date })
         })
@@ -126,23 +172,34 @@ class Engine(private val context: Context) {
 
     private fun replan() {
         val now = ZonedDateTime.now()
-        val alertedAt = loadAlertedAt()
-        val plan = plan(data.value.tasks, data.value.completions, settings.value, now, alertedAt)
+        val alertedAt = alertedPreferences.loadTimes()
+        val plan = plan(
+            data.value.scheduledTasks, data.value.completions, settings.value, now, alertedAt, snoozedUntil.value,
+        )
         // The alarm comes first, so a failure while posting cannot stop later reminders
         Notifier.setAlarm(context, plan)
         plan.clearNow.forEach { taskId -> Notifier.cancel(context, taskId) }
         // Reminders that could not be shown stay owed until notifications are allowed
         val posted = if (Notifier.canNotify(context)) plan.postNow else emptyList()
-        posted.forEach { due -> Notifier.post(context, due) }
-        saveAlertedAt(alertedAt - plan.clearNow.toSet() + posted.associate { due -> due.task.id to now.toInstant() })
+        posted.forEach { due -> Notifier.post(context, due, data.value.groupOf(due.task)?.name) }
+        alertedPreferences.saveTimes(
+            alertedAt - plan.clearNow.toSet() + posted.associate { due -> due.task.id to now.toInstant() },
+        )
+        saveSnoozedUntil(snoozedUntil.value.filterValues { until -> until.isSnoozeAt(now) })
     }
 
-    private fun loadAlertedAt(): Map<String, Instant> =
-        alertedPreferences.all.mapValues { (_, millis) -> Instant.ofEpochMilli(millis as Long) }
+    private fun saveSnoozedUntil(times: Map<String, Instant>) {
+        if (times == mutableSnoozedUntil.value) return
+        mutableSnoozedUntil.value = times
+        snoozedPreferences.saveTimes(times)
+    }
 
-    private fun saveAlertedAt(alertedAt: Map<String, Instant>) {
-        alertedPreferences.edit().clear()
-            .apply { alertedAt.forEach { (taskId, instant) -> putLong(taskId, instant.toEpochMilli()) } }
+    private fun SharedPreferences.loadTimes(): Map<String, Instant> =
+        all.mapValues { (_, millis) -> Instant.ofEpochMilli(millis as Long) }
+
+    private fun SharedPreferences.saveTimes(times: Map<String, Instant>) {
+        edit().clear()
+            .apply { times.forEach { (taskId, instant) -> putLong(taskId, instant.toEpochMilli()) } }
             .apply()
     }
 }

@@ -115,6 +115,12 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         engine.updateSettings { current -> current.copy(nagIntervalMinutes = minutes) }
                     }
                 }
+                SettingLabel("Snooze for", "How long the Snooze button silences a task")
+                NAG_INTERVALS.forEach { minutes ->
+                    RadioSetting(intervalLabel(minutes), selected = settings.snoozeMinutes == minutes) {
+                        engine.updateSettings { current -> current.copy(snoozeMinutes = minutes) }
+                    }
+                }
                 TimeSetting(
                     label = "Stop repeating at",
                     description = "Tasks not done by then count as missed. 12:00 AM means the end of the day.",

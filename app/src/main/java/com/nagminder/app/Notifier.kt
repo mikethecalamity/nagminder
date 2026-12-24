@@ -66,33 +66,46 @@ object Notifier {
     fun canUseFullScreen(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
         context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
+    /** Check whether Do Not Disturb is on, in any of its modes */
+    private fun isDoNotDisturb(context: Context): Boolean =
+        when (context.getSystemService(NotificationManager::class.java).currentInterruptionFilter) {
+            NotificationManager.INTERRUPTION_FILTER_ALL, NotificationManager.INTERRUPTION_FILTER_UNKNOWN -> false
+            else -> true
+        }
+
     /**
      * Alert for a task, replacing its earlier notification
      *
      * @param context the [Context] to use
      * @param due the reminder to show
+     * @param groupName the name of the task's group, or null
      */
     @SuppressLint("MissingPermission") // The engine checks canNotify first, and Android ignores the post otherwise
-    fun post(context: Context, due: Due) {
-        val isAlarm = due.task.alertStyle == AlertStyle.ALARM
+    fun post(context: Context, due: Due, groupName: String? = null) {
+        // Android lets alarm sounds through Do Not Disturb, so an alarm is posted silently while it is on.
+        // It already silences the other styles by itself.
+        val isAlarm = due.task.alertStyle == AlertStyle.ALARM && !isDoNotDisturb(context)
+        val style = if (due.task.alertStyle == AlertStyle.ALARM && !isAlarm) AlertStyle.SILENT else due.task.alertStyle
         val text = listOfNotNull(due.task.notes, due.reminderText()).joinToString("\n")
         val done = AlertReceiver.intent(context, AlertReceiver.ACTION_DONE, due.task.id)
             .putExtra(AlertReceiver.EXTRA_DATE, due.date.toString())
+        val snooze = AlertReceiver.intent(context, AlertReceiver.ACTION_SNOOZE, due.task.id)
         val open = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SHOW_TODAY)
-        val builder = NotificationCompat.Builder(context, CHANNEL_IDS.getValue(due.task.alertStyle))
+        val builder = NotificationCompat.Builder(context, CHANNEL_IDS.getValue(style))
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(due.task.name)
+            .setContentTitle(listOfNotNull(groupName, due.task.name).joinToString(": "))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(if (isAlarm) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, PENDING_FLAGS))
             .addAction(0, "Done", PendingIntent.getBroadcast(context, 0, done, PENDING_FLAGS))
+            .addAction(0, "Snooze", PendingIntent.getBroadcast(context, 0, snooze, PENDING_FLAGS))
             .setOnlyAlertOnce(false)
             // Tapping an alarm has to remove it, or its sound would keep looping behind the open app
             .setAutoCancel(isAlarm)
         if (isAlarm) {
-            val page = AlarmActivity.intent(context, due)
+            val page = AlarmActivity.intent(context, due, groupName)
             builder.setFullScreenIntent(PendingIntent.getActivity(context, 0, page, PENDING_FLAGS), true)
         }
         val notification = builder.build()
@@ -136,7 +149,7 @@ object Notifier {
         setAlarm(context, System.currentTimeMillis() + TEST_DELAY_MILLIS, isAlarm = true, test)
     }
 
-    /** Post the sample notification for a style; its Done button only removes it, since no such task is saved */
+    /** Post the sample notification for a style; its buttons only remove it, since no such task is saved */
     fun postTest(context: Context, style: AlertStyle) {
         val now = ZonedDateTime.now()
         val task = Task(

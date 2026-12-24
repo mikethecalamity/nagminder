@@ -200,6 +200,74 @@ internal class PlannerTest {
         assertThat(plan.nextWakeIsAlarm).isEqualTo(expected)
     }
 
+    @ParameterizedTest(name = "at {0}:{1}, posts: {2}, next at {3}:{4}")
+    @CsvSource("10, 20, false, 10, 45", "10, 45, true, 11, 0", "9, 0, false, 10, 0")
+    fun planTestSnoozed(hour: Int, minute: Int, posts: Boolean, nextHour: Int, nextMinute: Int) {
+        val snoozed = mapOf(ID to at(10, 45).toInstant())
+
+        val plan = plan(listOf(TASK), emptyList(), SETTINGS, at(hour, minute), snoozedUntil = snoozed)
+
+        assertThat(plan.postNow.isNotEmpty()).isEqualTo(posts)
+        assertThat(plan.clearNow.isEmpty()).isEqualTo(posts)
+        assertThat(plan.nextWake).isEqualTo(at(nextHour, nextMinute))
+    }
+
+    @Test
+    fun planTestSnoozedOnce() {
+        val once = TASK.copy(nag = false, alertStyle = AlertStyle.ALARM)
+
+        val plan = plan(
+            listOf(once), emptyList(), SETTINGS, at(10, 20), snoozedUntil = mapOf(ID to at(10, 45).toInstant()),
+        )
+
+        assertThat(plan.nextWake).isEqualTo(at(10, 45))
+        assertThat(plan.nextWakeIsAlarm).isTrue()
+    }
+
+    @Test
+    fun planTestSnoozedPastCutoff() {
+        val midnight = at(0, date = MONDAY.plusDays(1))
+        val snoozed = mapOf(ID to midnight.plusMinutes(20).toInstant())
+
+        val plan = plan(listOf(TASK), emptyList(), SETTINGS, at(23, 50), snoozedUntil = snoozed)
+
+        assertThat(plan.nextWake).isEqualTo(midnight)
+    }
+
+    @Test
+    fun planTestSnoozedBeforeClockMovedBack() {
+        val snoozed = mapOf(ID to at(18).toInstant())
+
+        assertThat(plan(listOf(TASK), emptyList(), SETTINGS, at(12), snoozedUntil = snoozed).postNow).hasSize(1)
+    }
+
+    @Test
+    fun planTestDateWindow() {
+        val start = MONDAY.plusWeeks(10)
+        val season = TASK.copy(window = DateWindow(start, start.plusWeeks(1)))
+        val lastDay = start.plusWeeks(1)
+
+        val before = plan(listOf(season), emptyList(), SETTINGS, at(12))
+        val last = plan(listOf(season), emptyList(), SETTINGS, at(12, date = lastDay))
+        val after = plan(listOf(season), emptyList(), SETTINGS, at(12, date = lastDay.plusDays(1)))
+
+        assertThat(before.postNow).isEmpty()
+        assertThat(before.nextWake).isEqualTo(at(10, date = start))
+        assertThat(last.postNow).hasSize(1)
+        assertThat(after).isEqualTo(Plan(emptyList(), listOf(ID), null, false))
+        assertThat(season.hasDaysLeft(MONDAY)).isTrue()
+        assertThat(season.hasDaysLeft(lastDay.plusDays(1))).isFalse()
+    }
+
+    @Test
+    fun scheduledTasksTestGroupDatesWin() {
+        val season = DateWindow(MONDAY, MONDAY.plusWeeks(8))
+        val grouped = TASK.copy(groupId = "league")
+        val data = AppData(listOf(grouped, TASK), groups = listOf(Group("league", "Spring League", season)))
+
+        assertThat(data.scheduledTasks).containsExactly(grouped.copy(window = season), TASK)
+    }
+
     @Test
     fun missedOnTest() {
         val today = MONDAY.plusDays(1).atTime(8, 0)

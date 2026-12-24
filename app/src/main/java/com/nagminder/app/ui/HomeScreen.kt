@@ -2,6 +2,7 @@ package com.nagminder.app.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -57,24 +59,29 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.nagminder.app.AlertStyle
+import com.nagminder.app.Group
 import com.nagminder.app.MainViewModel
 import com.nagminder.app.Occurrence
 import com.nagminder.app.OccurrenceState
 import com.nagminder.app.R
 import com.nagminder.app.Task
 import com.nagminder.app.engine
+import com.nagminder.app.hasDaysLeft
+import com.nagminder.app.isSnoozeAt
 import com.nagminder.app.label
 import com.nagminder.app.missedOn
 import com.nagminder.app.occurrence
 import com.nagminder.app.state
 import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
 
 private const val MINUTE_MILLIS = 60_000L
-private const val PAUSED_ALPHA = 0.5f
+private const val INACTIVE_ALPHA = 0.5f
 
 /**
  * Show today's tasks and the full task list
@@ -93,12 +100,15 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
     val message by viewModel.message.collectAsStateWithLifecycle()
     val now by currentMinute()
     val snackbar = remember { SnackbarHostState() }
+    val snoozedUntil by engine.snoozedUntil.collectAsStateWithLifecycle()
+    var editGroup by remember { mutableStateOf<Group?>(null) }
+    var deleteGroup by remember { mutableStateOf<Group?>(null) }
     var showMissed by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
 
     val today = now.toLocalDate()
-    val dueToday = data.tasks.mapNotNull { task -> occurrence(task, today, settings, now.zone) }
+    val dueToday = data.scheduledTasks.mapNotNull { task -> occurrence(task, today, settings, now.zone) }
         .sortedWith(compareBy({ occurrence -> occurrence.firstAt }, { occurrence -> occurrence.task.name.lowercase() }))
     val missed = missedOn(data, today.minusDays(1))
 
@@ -121,7 +131,7 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
         floatingActionButtonPosition = FabPosition.Center,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        if (data.tasks.isEmpty()) {
+        if (data.tasks.isEmpty() && data.groups.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     "Add a task to get reminded on certain days",
@@ -145,6 +155,8 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
                 TodayRow(
                     occurrence,
                     occurrence.state(data.completions, settings, now),
+                    groupName = data.groupOf(occurrence.task)?.name,
+                    snoozedUntil = snoozedUntil[occurrence.task.id]?.takeIf { until -> until.isSnoozeAt(now) },
                     onCheck = { checked ->
                         if (checked) engine.markDone(occurrence.task.id, today)
                         else engine.undoDone(occurrence.task, today)
@@ -155,19 +167,83 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
             if (missed.isNotEmpty()) item {
                 TextButton(onClick = { showMissed = true }) { Text("Missed yesterday: ${missed.size}") }
             }
-            item { SectionTitle("All tasks") }
-            items(data.tasks.sortedBy { task -> task.name.lowercase() }, key = Task::id) { task ->
-                TaskRow(task, onClick = { onEdit(task.id) })
+            data.groups.sortedBy { group -> group.name.lowercase() }.forEach { group ->
+                item(key = group.id) { GroupTitle(group, onClick = { editGroup = group }) }
+                // Through the week, so a group reads as its schedule
+                val groupTasks = data.scheduledTasks.filter { task -> task.groupId == group.id }
+                    .sortedWith(compareBy({ task -> task.days.min() }, Task::time))
+                items(groupTasks, key = Task::id) { task ->
+                    TaskRow(task, today, showDates = false, onClick = { onEdit(task.id) })
+                }
+            }
+            val otherTasks = data.tasks.filter { task -> data.groupOf(task) == null }
+            if (otherTasks.isNotEmpty()) item {
+                SectionTitle(if (data.groups.isEmpty()) "All tasks" else "Other tasks")
+            }
+            items(otherTasks.sortedBy { task -> task.name.lowercase() }, key = Task::id) { task ->
+                TaskRow(task, today, showDates = true, onClick = { onEdit(task.id) })
             }
         }
     }
 
+    editGroup?.let { group ->
+        GroupDialog(
+            existing = group,
+            onDismiss = { editGroup = null },
+            onSave = { changed ->
+                engine.saveGroup(changed)
+                editGroup = null
+            },
+            onDelete = {
+                deleteGroup = group
+                editGroup = null
+            },
+        )
+    }
+    deleteGroup?.let { group ->
+        ConfirmDialog(
+            title = "Delete ${group.name}?",
+            text = "Its tasks are kept, with the group's dates.",
+            confirmLabel = "Delete",
+            destructive = true,
+            onDismiss = { deleteGroup = null },
+            onConfirm = {
+                engine.deleteGroup(group)
+                deleteGroup = null
+            },
+        )
+    }
     if (showMissed) AlertDialog(
         onDismissRequest = { showMissed = false },
         title = { Text("Missed yesterday") },
         text = { Text(missed.joinToString("\n", transform = Task::name)) },
         confirmButton = { TextButton(onClick = { showMissed = false }) { Text("OK") } },
     )
+}
+
+@Composable
+private fun GroupTitle(group: Group, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Edit group", onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(group.name, style = MaterialTheme.typography.titleMedium)
+            group.window.label()?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Icon(
+            Icons.Filled.Edit,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 /** The current time, updated on every full minute while the screen is visible */
@@ -188,12 +264,18 @@ private fun currentMinute(): State<ZonedDateTime> {
 private fun TodayRow(
     occurrence: Occurrence,
     state: OccurrenceState,
+    groupName: String?,
+    snoozedUntil: Instant?,
     onCheck: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
     val (label, color) = when (state) {
         OccurrenceState.Upcoming -> "Upcoming" to MaterialTheme.colorScheme.onSurfaceVariant
-        is OccurrenceState.Nagging -> "Reminding (${state.count})" to MaterialTheme.colorScheme.primary
+        is OccurrenceState.Nagging -> {
+            val snoozeEnd = snoozedUntil?.atZone(occurrence.firstAt.zone)?.toLocalTime()?.label()
+            val text = if (snoozeEnd == null) "Reminding (${state.count})" else "Snoozed until $snoozeEnd"
+            text to MaterialTheme.colorScheme.primary
+        }
         is OccurrenceState.Done ->
             "Done at ${state.at.toLocalTime().label()}" to MaterialTheme.colorScheme.onSurfaceVariant
         OccurrenceState.Missed -> "Missed" to MaterialTheme.colorScheme.error
@@ -208,7 +290,11 @@ private fun TodayRow(
             )
             Column(Modifier.weight(1f)) {
                 Text(task.name, style = MaterialTheme.typography.bodyLarge)
-                Text(label, style = MaterialTheme.typography.bodySmall, color = color)
+                Text(
+                    listOfNotNull(groupName, label).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color,
+                )
             }
             TimeAndStyle(occurrence.firstAt.toLocalTime().label(), task.alertStyle)
         }
@@ -216,16 +302,22 @@ private fun TodayRow(
 }
 
 @Composable
-private fun TaskRow(task: Task, onClick: () -> Unit) {
+private fun TaskRow(task: Task, today: LocalDate, showDates: Boolean, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(16.dp).alpha(if (task.enabled) 1f else PAUSED_ALPHA),
+            Modifier.padding(16.dp).alpha(if (task.hasDaysLeft(today)) 1f else INACTIVE_ALPHA),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(task.name, style = MaterialTheme.typography.bodyLarge)
                 DayDots(task.days)
-                if (!task.enabled) Text("Paused", style = MaterialTheme.typography.bodySmall)
+                val dates = if (showDates) task.window.label() else null
+                val note = when {
+                    !task.enabled -> "Paused"
+                    task.hasDaysLeft(today) -> dates
+                    else -> listOfNotNull("Ended", dates).joinToString(" · ")
+                }
+                note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             TimeAndStyle(task.time.label(), task.alertStyle)
         }
