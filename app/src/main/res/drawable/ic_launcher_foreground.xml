@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A checklist with a reminder bell, inside the adaptive icon's 66dp safe circle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Page -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,29h30a5,5 0,0 1,5 5v40a5,5 0,0 1,-5 5h-30a5,5 0,0 1,-5 -5v-40a5,5 0,0 1,5 -5z" />
+    <!-- Checked rows, then one still to do -->
+    <path
+        android:fillColor="#2E9E44"
+        android:pathData="M39,36h6a1.5,1.5 0,0 1,1.5 1.5v6a1.5,1.5 0,0 1,-1.5 1.5h-6a1.5,1.5 0,0 1,-1.5 -1.5v-6a1.5,1.5 0,0 1,1.5 -1.5zM39,49.5h6a1.5,1.5 0,0 1,1.5 1.5v6a1.5,1.5 0,0 1,-1.5 1.5h-6a1.5,1.5 0,0 1,-1.5 -1.5v-6a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path
+        android:pathData="M39.7,40.6l1.7,1.7l3,-3.4M39.7,54.1l1.7,1.7l3,-3.4"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M39.2,63.8h5.6a1,1 0,0 1,1 1v5.6a1,1 0,0 1,-1 1h-5.6a1,1 0,0 1,-1 -1v-5.6a1,1 0,0 1,1 -1z"
+        android:strokeColor="#9AA5B1"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M51.5,40.5h14M51.5,54h11M51.5,67.5h4"
+        android:strokeColor="#C3CBD4"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+    <!-- Bell, outlined in the background color so it stands off the page -->
+    <group
+        android:scaleX="1.25"
+        android:scaleY="1.25"
+        android:translateX="52.5"
+        android:translateY="52">
+        <path
+            android:fillColor="#FFB020"
+            android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"
+            android:strokeColor="#3557C9"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+        <path
+            android:fillColor="#FFB020"
+            android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+    </group>
+</vector>

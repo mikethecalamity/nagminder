@@ -1,0 +1,165 @@
+package com.nagminder.app
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nagminder.app.ui.NagMinderTheme
+import com.nagminder.app.ui.isDark
+import java.time.LocalDate
+
+/** Fill the screen for an Alarm-style task, over the lock screen */
+class AlarmActivity : ComponentActivity() {
+    companion object {
+        private const val EXTRA_DATE = "date"
+        private const val EXTRA_NAME = "name"
+        private const val EXTRA_NOTES = "notes"
+        private const val EXTRA_REMINDER = "reminder"
+
+        /**
+         * Build the intent that shows a reminder
+         *
+         * @param context the [Context] to use
+         * @param due the reminder to show
+         * @return the [Intent]
+         */
+        fun intent(context: Context, due: Due): Intent = Intent(context, AlarmActivity::class.java)
+            .setData(Notifier.taskUri(due.task.id))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(EXTRA_DATE, due.date.toString())
+            .putExtra(EXTRA_NAME, due.task.name)
+            .putExtra(EXTRA_NOTES, due.task.notes)
+            .putExtra(EXTRA_REMINDER, due.reminderText())
+    }
+
+    private data class Ringing(
+        val taskId: String,
+        val date: LocalDate,
+        val name: String,
+        val notes: String?,
+        val reminder: String,
+    )
+
+    /** Alarms waiting for an answer, newest last; the page shows one at a time */
+    private var ringing by mutableStateOf(emptyList<Ringing>())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        show(intent)
+        setContent {
+            val settings by engine.settings.collectAsStateWithLifecycle()
+            val data by engine.data.collectAsStateWithLifecycle()
+            // Drop tasks marked done from the notification while the page is open
+            LaunchedEffect(data) { keep { alarm -> !data.isDone(alarm.taskId, alarm.date) } }
+            NagMinderTheme(isDark(settings.themeMode)) {
+                ringing.firstOrNull()?.let { alarm ->
+                    BackHandler { silence(alarm) }
+                    AlarmPage(
+                        alarm.name, alarm.notes, alarm.reminder,
+                        onDone = {
+                            engine.markDone(alarm.taskId, alarm.date)
+                            silence(alarm)
+                        },
+                        onNotNow = { silence(alarm) },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        show(intent)
+    }
+
+    private fun show(intent: Intent) {
+        val alarm = Ringing(
+            taskId = intent.data?.schemeSpecificPart ?: return finish(),
+            date = LocalDate.parse(intent.getStringExtra(EXTRA_DATE)),
+            name = intent.getStringExtra(EXTRA_NAME).orEmpty(),
+            notes = intent.getStringExtra(EXTRA_NOTES),
+            reminder = intent.getStringExtra(EXTRA_REMINDER).orEmpty(),
+        )
+        // An alarm nobody answered yesterday must not hide today's
+        ringing = ringing.filter { existing -> existing.date == alarm.date && existing.taskId != alarm.taskId } + alarm
+    }
+
+    /** Stop an alarm's sound and move on; its next repeat still comes unless it was marked done */
+    private fun silence(alarm: Ringing) {
+        Notifier.cancel(this, alarm.taskId)
+        keep { existing -> existing != alarm }
+    }
+
+    private fun keep(predicate: (Ringing) -> Boolean) {
+        ringing = ringing.filter(predicate)
+        if (ringing.isEmpty()) finish()
+    }
+}
+
+@Composable
+private fun AlarmPage(name: String, notes: String?, reminder: String, onDone: () -> Unit, onNotNow: () -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.safeDrawingPadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_style_alarm),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(64.dp),
+                )
+                Text(name, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+                notes?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
+                Text(
+                    reminder,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
+                Text("Done", style = MaterialTheme.typography.headlineSmall)
+            }
+            OutlinedButton(onClick = onNotNow, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
+                Text("Not now", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+    }
+}
