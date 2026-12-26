@@ -7,6 +7,8 @@ import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,15 +25,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -222,18 +222,17 @@ private fun TimeSetting(label: String, description: String, value: LocalTime, on
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Chips rather than a segmented button, so large text wraps to a second row instead of breaking inside a word */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IntervalChoice(selected: Int, onSelect: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        NAG_INTERVALS.forEachIndexed { index, minutes ->
-            SegmentedButton(
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NAG_INTERVALS.forEach { minutes ->
+            FilterChip(
                 selected = selected == minutes,
                 onClick = { onSelect(minutes) },
-                shape = SegmentedButtonDefaults.itemShape(index, NAG_INTERVALS.size),
-                // Four choices leave no room for a check mark
-                icon = { },
-            ) { Text(intervalLabel(minutes), maxLines = 1) }
+                label = { Text(intervalLabel(minutes)) },
+            )
         }
     }
 }

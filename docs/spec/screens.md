@@ -21,7 +21,9 @@ The app has four screens. Each uses Material 3 and follows the chosen theme.
 >
 > **Changed Dec 26, 2026, by the owner:** the screens were polished without changing what they do. On Home, only a task
 > reminding now is in the accent color, as "Reminder 3"; snoozed, upcoming and done tasks are quiet. The day chips are a
-> gray strip with today circled, and the editor uses the same strip to pick days.
+> gray strip with today circled, and the editor uses the same strip to pick days. A task past its last day says "Ended
+> Dec 21, 2026", or "No days left in its dates" when only days it doesn't use remain. At the default interval, the
+> editor says "Every hour until 12:00 AM".
 
 ### 2. Task editor (add and edit)
 
