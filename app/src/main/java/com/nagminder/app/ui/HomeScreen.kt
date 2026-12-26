@@ -61,12 +61,12 @@ import com.nagminder.app.Occurrence
 import com.nagminder.app.OccurrenceState
 import com.nagminder.app.R
 import com.nagminder.app.Task
+import com.nagminder.app.currentOccurrences
 import com.nagminder.app.engine
 import com.nagminder.app.hasDaysLeft
 import com.nagminder.app.isSnoozeAt
 import com.nagminder.app.label
 import com.nagminder.app.missedOn
-import com.nagminder.app.occurrence
 import com.nagminder.app.state
 import java.time.Instant
 import java.time.LocalDate
@@ -101,9 +101,9 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
 
     val today = now.toLocalDate()
-    val dueToday = data.scheduledTasks.mapNotNull { task -> occurrence(task, today, settings, now.zone) }
+    val dueToday = data.scheduledTasks.flatMap { task -> currentOccurrences(task, settings, now) }
         .sortedWith(compareBy({ occurrence -> occurrence.firstAt }, { occurrence -> occurrence.task.name.lowercase() }))
-    val missed = missedOn(data, today.minusDays(1))
+    val missed = missedOn(data, today.minusDays(1), settings, now)
 
     Scaffold(
         topBar = {
@@ -144,15 +144,16 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
             if (dueToday.isEmpty()) item {
                 Text("Nothing due today", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(dueToday, key = { occurrence -> "today:${occurrence.task.id}" }) { occurrence ->
+            items(dueToday, key = { occurrence -> "${occurrence.date}:${occurrence.task.id}" }) { occurrence ->
                 TodayRow(
                     occurrence,
                     occurrence.state(data.completions, settings, now),
                     groupName = data.groupOf(occurrence.task)?.name,
+                    isYesterday = occurrence.date != today,
                     snoozedUntil = snoozedUntil[occurrence.task.id]?.takeIf { until -> until.isSnoozeAt(now) },
                     onCheck = { checked ->
-                        if (checked) engine.markDone(occurrence.task.id, today)
-                        else engine.undoDone(occurrence.task, today)
+                        if (checked) engine.markDone(occurrence.task.id, occurrence.date)
+                        else engine.undoDone(occurrence.task, occurrence.date)
                     },
                     onClick = { onEdit(occurrence.task.id) },
                 )
@@ -259,6 +260,7 @@ private fun TodayRow(
     occurrence: Occurrence,
     state: OccurrenceState,
     groupName: String?,
+    isYesterday: Boolean,
     snoozedUntil: Instant?,
     onCheck: (Boolean) -> Unit,
     onClick: () -> Unit,
@@ -290,7 +292,7 @@ private fun TodayRow(
             Column(Modifier.weight(1f)) {
                 Text(task.name, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    listOfNotNull(groupName, label).joinToString(" · "),
+                    listOfNotNull("Yesterday".takeIf { isYesterday }, groupName, label).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = color,
                 )

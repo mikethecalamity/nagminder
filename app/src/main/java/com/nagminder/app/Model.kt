@@ -87,7 +87,7 @@ data class AppData(
  *
  * @property quietUntil no notifications before this time of day, except alarms
  * @property nagIntervalMinutes one of [NAG_INTERVALS]
- * @property cutoff when repeating stops; midnight means the end of the day
+ * @property cutoff when repeating stops; a time before noon, midnight included, is on the next day
  */
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

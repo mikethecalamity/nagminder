@@ -18,3 +18,4 @@ The build passing is not enough. The owner checks these on the phone before call
 - [ ] Snooze on a real task silences it, and Home shows "Snoozed until…".
 - [ ] A test alarm during Do Not Disturb makes no sound.
 - [ ] An alarm set before the “Don’t notify before” time rings at its own time.
+- [ ] With “Stop for the day at” set to 1:00 AM, a task keeps reminding after midnight, and Done finishes the day before.

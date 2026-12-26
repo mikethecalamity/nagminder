@@ -44,12 +44,13 @@ import com.nagminder.app.AlertStyle
 import com.nagminder.app.DateWindow
 import com.nagminder.app.OccurrenceState
 import com.nagminder.app.Task
+import com.nagminder.app.currentOccurrences
 import com.nagminder.app.engine
 import com.nagminder.app.hasDaysLeft
 import com.nagminder.app.intervalLabel
 import com.nagminder.app.isBeforeCutoff
+import com.nagminder.app.isNextDayCutoff
 import com.nagminder.app.label
-import com.nagminder.app.occurrence
 import com.nagminder.app.state
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -94,13 +95,17 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
         )
     }
     val interval = intervalLabel(settings.nagIntervalMinutes).removePrefix("1 ")
-    val cutoff = if (settings.cutoff == LocalTime.MIDNIGHT) "midnight" else settings.cutoff.label()
+    val cutoff = when {
+        settings.cutoff == LocalTime.MIDNIGHT -> "midnight"
+        settings.cutoff.isNextDayCutoff() -> "${settings.cutoff.label()} the next day"
+        else -> settings.cutoff.label()
+    }
     val inTime = time.isBeforeCutoff(settings.cutoff)
     val now = ZonedDateTime.now()
     val group = data.groupOf(edited)
     val scheduled = edited.copy(window = group?.window ?: window)
-    val startsToday = occurrence(scheduled, now.toLocalDate(), settings, now.zone)
-        ?.state(data.completions, settings, now) is OccurrenceState.Nagging
+    val startsNow = currentOccurrences(scheduled, settings, now)
+        .any { occurrence -> occurrence.state(data.completions, settings, now) is OccurrenceState.Nagging }
 
     Scaffold(
         topBar = {
@@ -184,7 +189,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
                         "Quiet hours last until ${settings.quietUntil.label()}, so the first reminder comes then",
                     )
                 }
-                if (startsToday) Note("That time has passed today, so reminders start as soon as you save")
+                if (startsNow) Note("That time has already passed, so reminders start as soon as you save")
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

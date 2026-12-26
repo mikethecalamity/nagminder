@@ -122,7 +122,8 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 }
                 TimeSetting(
                     label = "Stop for the day at",
-                    description = "Anything not done comes back the next scheduled day",
+                    description = "Times before noon are on the next day. Anything not done comes back the next " +
+                        "scheduled day.",
                     value = settings.cutoff,
                 ) { picked -> changeTimes { current -> current.copy(cutoff = picked) } }
                 SettingLabel("Test alerts", "Arrives in 5 seconds. Lock the phone first to see the full-screen alarm.")

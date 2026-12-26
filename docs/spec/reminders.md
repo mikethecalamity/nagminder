@@ -92,6 +92,9 @@ Because every run recomputes from the saved data, a missed or duplicate alarm fi
 
 - First alert of the day = max(task `time`, `quietUntil`). For an Alarm, just `time`, since 0.3.0.
 - Repeats come every `nagIntervalMinutes` after the first alert, while the occurrence is not done and before the cutoff. A cutoff of 00:00 means the end of that day.
+- A cutoff before noon is on the next day, since 0.3.1. With a cutoff of 1:00 AM, Monday's reminders run until 1:00 AM on
+  Tuesday and still belong to Monday: Done at 12:30 AM completes Monday. If the task starts again before the cutoff, the
+  new day takes over at that moment.
 - At the cutoff, clear the notification.
 - Do the arithmetic in the phone’s time zone with `ZonedDateTime`, so daylight-saving days don’t shift or double an alert.
 

@@ -23,6 +23,7 @@ private val TASK = Task(
     createdAt = LocalDateTime.of(2026, 12, 1, 8, 0),
 )
 private val SETTINGS = Settings()
+private val LATE = Settings(cutoff = LocalTime.of(1, 0))
 private val EARLY = Settings(quietUntil = LocalTime.MIDNIGHT)
 
 private fun at(hour: Int, minute: Int = 0, date: LocalDate = MONDAY): ZonedDateTime =
@@ -102,6 +103,7 @@ internal class PlannerTest {
         "10, 5, 00:00, 2026-12-21T11:05",
         "23, 40, 00:00, 2026-12-22T00:00",
         "21, 30, 22:00, 2026-12-21T22:00",
+        "23, 40, 01:00, 2026-12-22T00:40",
     )
     fun snoozeEndTest(hour: Int, minute: Int, cutoff: LocalTime, expected: LocalDateTime) {
         val end = snoozeEnd(TASK, emptyList(), SETTINGS.copy(cutoff = cutoff), at(hour, minute))
@@ -335,28 +337,87 @@ internal class PlannerTest {
     }
 
     @Test
+    fun planTestCutoffAfterMidnight() {
+        val tuesday = MONDAY.plusDays(1)
+
+        val late = plan(listOf(TASK), emptyList(), LATE, at(0, 30, tuesday), mapOf(ID to at(23).toInstant()))
+        val done = plan(listOf(TASK), doneAt(23, 30), LATE, at(0, 30, tuesday))
+        val over = plan(listOf(TASK), emptyList(), LATE, at(1, date = tuesday))
+
+        // Still Monday's reminder, so marking it done has to complete Monday
+        assertThat(late.postNow).containsExactly(Due(TASK, MONDAY, 15, at(10)))
+        assertThat(late.nextWake).isEqualTo(at(1, date = tuesday))
+        assertThat(done.postNow).isEmpty()
+        assertThat(over.postNow).isEmpty()
+        assertThat(over.clearNow).containsExactly(ID)
+        assertThat(over.nextWake).isEqualTo(at(10, date = MONDAY.plusWeeks(1)))
+    }
+
+    @Test
+    fun planTestNextDayTakesOver() {
+        val tuesday = MONDAY.plusDays(1)
+        val alarm = TASK.copy(
+            days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+            time = LocalTime.of(0, 30),
+            alertStyle = AlertStyle.ALARM,
+        )
+
+        val before = plan(listOf(alarm), emptyList(), LATE, at(0, 29, tuesday))
+        val after = plan(listOf(alarm), emptyList(), LATE, at(0, 30, tuesday), mapOf(ID to at(23, 30).toInstant()))
+
+        assertThat(before.postNow.map(Due::date)).containsExactly(MONDAY)
+        assertThat(before.nextWake).isEqualTo(at(0, 30, tuesday))
+        assertThat(before.nextWakeIsAlarm).isTrue()
+        assertThat(after.postNow).containsExactly(Due(alarm, tuesday, 1, at(0, 30, tuesday)))
+    }
+
+    @Test
+    fun currentOccurrencesTest() {
+        val halfPastMidnight = at(0, 30, MONDAY.plusDays(1))
+        val addedNow = TASK.copy(createdAt = halfPastMidnight.toLocalDateTime())
+
+        assertThat(currentOccurrences(TASK, LATE, halfPastMidnight).map(Occurrence::date)).containsExactly(MONDAY)
+        assertThat(currentOccurrences(TASK, SETTINGS, halfPastMidnight)).isEmpty()
+        assertThat(currentOccurrences(addedNow, LATE, halfPastMidnight)).isEmpty()
+    }
+
+    @Test
+    fun missedOnTestCutoffAfterMidnight() {
+        val data = AppData(listOf(TASK))
+        val tuesday = MONDAY.plusDays(1)
+
+        assertThat(missedOn(data, MONDAY, LATE, at(0, 59, tuesday))).isEmpty()
+        assertThat(missedOn(data, MONDAY, LATE, at(1, date = tuesday))).containsExactly(TASK)
+    }
+
+    @Test
     fun missedOnTest() {
         val today = MONDAY.plusDays(1).atTime(8, 0)
         val data = AppData(
             listOf(TASK, TASK.copy(id = "new", createdAt = today), TASK.copy(id = "paused", enabled = false)),
         )
 
-        assertThat(missedOn(data, MONDAY)).containsExactly(TASK)
-        assertThat(missedOn(data.copy(completions = doneAt(12)), MONDAY)).isEmpty()
-        assertThat(missedOn(data, MONDAY.minusDays(1))).isEmpty()
+        val now = today.atZone(ZONE)
+        assertThat(missedOn(data, MONDAY, SETTINGS, now)).containsExactly(TASK)
+        assertThat(missedOn(data.copy(completions = doneAt(12)), MONDAY, SETTINGS, now)).isEmpty()
+        assertThat(missedOn(data, MONDAY.minusDays(1), SETTINGS, now)).isEmpty()
     }
 
     @ParameterizedTest(name = "quiet until {0}, cutoff {1}, ok: {2}")
     @CsvSource(
         "09:00, 00:00, true",
         "09:00, 22:00, true",
-        "09:00, 09:00, false",
-        // The task is due at 10:00
-        "08:00, 10:00, false",
+        "09:00, 01:00, true",
+        "09:00, 09:00, true",
+        "00:00, 01:00, true",
+        "14:00, 13:00, false",
+        // The task is due at 14:00
+        "08:00, 14:00, false",
         "00:00, 00:00, true",
     )
     fun settingsProblemTest(quietUntil: LocalTime, cutoff: LocalTime, ok: Boolean) {
-        val problem = settingsProblem(SETTINGS.copy(quietUntil = quietUntil, cutoff = cutoff), listOf(TASK))
+        val task = TASK.copy(time = LocalTime.of(14, 0))
+        val problem = settingsProblem(SETTINGS.copy(quietUntil = quietUntil, cutoff = cutoff), listOf(task))
 
         assertThat(problem == null).isEqualTo(ok)
     }

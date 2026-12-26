@@ -37,7 +37,7 @@ Open the folder in a current Android Studio (the build uses Gradle 9.1 and Andro
 - **Tasks** repeat weekly on the days you choose. Each has a time and an alert style: *Silent* (shade only),
   *Vibrate* (pops up), or *Alarm* (loops the alarm sound, and fills the screen when the phone is locked).
 - **Keep reminding until done** repeats the alert at the interval in Settings (every hour by default) until you mark the
-  task done or the day's cutoff passes (midnight by default). A task not done by then is missed and starts again on
+  task done or the day's cutoff passes (midnight by default, or as late as the next morning). A task not done by then is missed and starts again on
   its next chosen day.
 - **Groups** hold tasks that belong together, such as a league. A group's start and end dates apply to all its tasks, so
   a season is set in one place, and its name is on every reminder. A task without a group can have its own dates.

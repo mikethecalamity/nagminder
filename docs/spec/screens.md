@@ -83,3 +83,6 @@ Build it like item-tracker’s `ui/SettingsScreen.kt`: a scrolling column of `Ca
 >
 > **Changed Dec 26, 2026 (0.3.0), by the owner:** "Snooze for" is gone; Snooze uses "Repeat every". The editor's quiet-hours
 > note doesn't show for alarms.
+>
+> **Changed Dec 26, 2026 (0.3.1), by the owner:** "Stop for the day at" can be after midnight. Any time before noon is on
+> the next day. Until then, Home lists the day before's tasks first, marked "Yesterday".
