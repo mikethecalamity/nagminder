@@ -125,8 +125,8 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     engine.updateSettings { current -> current.copy(snoozeMinutes = minutes) }
                 }
                 TimeSetting(
-                    label = "Stop repeating at",
-                    description = "Tasks not done by then count as missed. 12:00 AM means the end of the day.",
+                    label = "Stop for the day at",
+                    description = "Reminders go quiet then. Anything not done counts as missed.",
                     value = settings.cutoff,
                 ) { picked -> changeTimes { current -> current.copy(cutoff = picked) } }
                 SettingLabel("Test alerts", "Arrives in 5 seconds. Lock the phone first to see the full-screen alarm.")
@@ -213,7 +213,9 @@ private fun TimeSetting(label: String, description: String, value: LocalTime, on
     var picking by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         SettingLabel(label, description, Modifier.weight(1f).padding(end = 8.dp))
-        OutlinedButton(onClick = { picking = true }) { Text(value.label()) }
+        OutlinedButton(onClick = { picking = true }) {
+            Text(if (value == LocalTime.MIDNIGHT) "Midnight" else value.label())
+        }
     }
     if (picking) TimePick(
         title = label,

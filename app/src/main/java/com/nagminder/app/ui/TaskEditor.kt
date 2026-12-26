@@ -51,6 +51,7 @@ import com.nagminder.app.isBeforeCutoff
 import com.nagminder.app.label
 import com.nagminder.app.occurrence
 import com.nagminder.app.state
+import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /**
@@ -93,6 +94,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
         )
     }
     val interval = intervalLabel(settings.nagIntervalMinutes).removePrefix("1 ")
+    val cutoff = if (settings.cutoff == LocalTime.MIDNIGHT) "midnight" else settings.cutoff.label()
     val inTime = time.isBeforeCutoff(settings.cutoff)
     val now = ZonedDateTime.now()
     val group = data.groupOf(edited)
@@ -175,7 +177,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
                 when {
                     !inTime -> Note(
                         "Reminders stop at ${settings.cutoff.label()}, so this task would never alert. " +
-                            "Pick an earlier time, or change \"Stop repeating at\" in Settings.",
+                            "Pick an earlier time, or change \"Stop for the day at\" in Settings.",
                         MaterialTheme.colorScheme.error,
                     )
                     time < settings.quietUntil -> Note(
@@ -201,7 +203,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
 
             SwitchSetting(
                 label = "Keep reminding until done",
-                description = "Every $interval until ${settings.cutoff.label()}",
+                description = "Every $interval until $cutoff",
                 checked = nag,
             ) { nag = it }
             SwitchSetting(

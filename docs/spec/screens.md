@@ -23,7 +23,7 @@ The app has four screens. Each uses Material 3 and follows the chosen theme.
 > reminding now is in the accent color, as "Reminder 3"; snoozed, upcoming and done tasks are quiet. The day chips are a
 > gray strip with today circled, and the editor uses the same strip to pick days. A task past its last day says "Ended
 > Dec 21, 2026", or "No days left in its dates" when only days it doesn't use remain. At the default interval, the
-> editor says "Every hour until 12:00 AM".
+> editor says "Every hour until midnight".
 
 ### 2. Task editor (add and edit)
 
@@ -77,3 +77,6 @@ Build it like item-tracker’s `ui/SettingsScreen.kt`: a scrolling column of `Ca
 >
 > **Changed Dec 26, 2026, by the owner:** "Repeat every" and "Snooze for" are each one row of four choices, and the three
 > test buttons share a row.
+>
+> **Changed Dec 26, 2026, by the owner:** "Stop repeating at" is now "Stop for the day at", because the old name was
+> unclear. 12:00 AM shows as "Midnight" there, and as "midnight" in the editor.

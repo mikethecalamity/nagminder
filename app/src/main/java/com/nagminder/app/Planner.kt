@@ -205,7 +205,7 @@ fun settingsProblem(settings: Settings, tasks: List<Task>): String? {
     val tooLate = tasks.firstOrNull { task -> task.enabled && !task.time.isBeforeCutoff(settings.cutoff) }
     return when {
         !settings.quietUntil.isBeforeCutoff(settings.cutoff) ->
-            "\"Don't notify before\" must be earlier than \"Stop repeating at\""
+            "\"Don't notify before\" must be earlier than \"Stop for the day at\""
         tooLate != null -> "\"${tooLate.name}\" is due at ${tooLate.time.label()}, after that. Change its time first."
         else -> null
     }
