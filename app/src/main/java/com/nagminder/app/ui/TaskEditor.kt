@@ -37,8 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,10 +51,7 @@ import com.nagminder.app.isBeforeCutoff
 import com.nagminder.app.label
 import com.nagminder.app.occurrence
 import com.nagminder.app.state
-import java.time.DayOfWeek
 import java.time.ZonedDateTime
-import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * Add or edit a task
@@ -97,6 +92,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
             createdAt = existing?.createdAt ?: new.createdAt,
         )
     }
+    val interval = intervalLabel(settings.nagIntervalMinutes).removePrefix("1 ")
     val inTime = time.isBeforeCutoff(settings.cutoff)
     val now = ZonedDateTime.now()
     val group = data.groupOf(edited)
@@ -144,24 +140,13 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
 
             Column {
                 Text("Days", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DayOfWeek.entries.forEach { day ->
-                        val dayName = day.getDisplayName(TextStyle.FULL, Locale.getDefault())
-                        FilterChip(
-                            selected = day in days,
-                            onClick = { days = if (day in days) days - day else days + day },
-                            label = {
-                                Text(day.name.take(1), Modifier.semantics { contentDescription = dayName })
-                            },
-                        )
-                    }
-                }
+                WeekPicker(days, now.dayOfWeek) { days = it }
                 if (days.isEmpty()) Note("Pick at least one day")
             }
 
             Column {
                 Text("Group", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = group == null, onClick = { groupId = null }, label = { Text("None") })
                     data.groups.sortedBy { choice -> choice.name.lowercase() }.forEach { choice ->
                         FilterChip(
@@ -179,7 +164,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
                 if (group == null) DateWindowFields(window) { window = it }
                 else Note("Set by ${group.name}: ${group.window.label() ?: "all year"}")
                 if (days.isNotEmpty() && enabled && !scheduled.hasDaysLeft(now.toLocalDate())) {
-                    Note("None of the chosen days are left in these dates, so this task won't remind you.",
+                    Note("None of the chosen days are left in these dates, so this task won't remind you",
                         MaterialTheme.colorScheme.error)
                 }
             }
@@ -194,10 +179,10 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
                         MaterialTheme.colorScheme.error,
                     )
                     time < settings.quietUntil -> Note(
-                        "Quiet hours last until ${settings.quietUntil.label()}, so the first reminder comes then.",
+                        "Quiet hours last until ${settings.quietUntil.label()}, so the first reminder comes then",
                     )
                 }
-                if (startsToday) Note("That time has passed today, so reminders start as soon as you save.")
+                if (startsToday) Note("That time has passed today, so reminders start as soon as you save")
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -216,7 +201,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
 
             SwitchSetting(
                 label = "Keep reminding until done",
-                description = "Every ${intervalLabel(settings.nagIntervalMinutes)} until ${settings.cutoff.label()}",
+                description = "Every $interval until ${settings.cutoff.label()}",
                 checked = nag,
             ) { nag = it }
             SwitchSetting(

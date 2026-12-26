@@ -11,7 +11,7 @@ import java.util.UUID
 /** How a task gets attention */
 enum class AlertStyle(val label: String, val description: String) {
     SILENT("Silent", "Shows in the notification shade only. No sound or vibration."),
-    VIBRATE("Vibrate", "Vibrates and pops up on screen."),
+    VIBRATE("Vibrate", "Vibrates and pops up on screen"),
     ALARM("Alarm", "Plays the alarm sound until you respond, and fills the screen when the phone is locked. " +
         "Stays silent during Do Not Disturb."),
 }

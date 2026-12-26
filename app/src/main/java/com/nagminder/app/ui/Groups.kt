@@ -55,7 +55,7 @@ fun GroupDialog(
                 )
                 DateWindowFields(window) { window = it }
                 Text(
-                    "Every task in the group only reminds you between these dates.",
+                    "Every task in the group only reminds you between these dates",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 onDelete?.let {

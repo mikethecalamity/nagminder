@@ -45,7 +45,8 @@ class AlarmActivity : ComponentActivity() {
         private const val EXTRA_GROUP = "group"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_NOTES = "notes"
-        private const val EXTRA_REMINDER = "reminder"
+        private const val EXTRA_COUNT = "count"
+        private const val EXTRA_TIME = "time"
 
         /**
          * Build the intent that shows a reminder
@@ -62,16 +63,19 @@ class AlarmActivity : ComponentActivity() {
             .putExtra(EXTRA_GROUP, groupName)
             .putExtra(EXTRA_NAME, due.task.name)
             .putExtra(EXTRA_NOTES, due.task.notes)
-            .putExtra(EXTRA_REMINDER, due.reminderText())
+            .putExtra(EXTRA_COUNT, due.count)
+            .putExtra(EXTRA_TIME, due.firstAt.toLocalTime().label())
     }
 
-    private data class Ringing(
+    /** An alarm waiting for an answer; [time] is when the task first came due */
+    data class Ringing(
         val taskId: String,
         val date: LocalDate,
         val groupName: String?,
         val name: String,
         val notes: String?,
-        val reminder: String,
+        val count: Int,
+        val time: String,
     )
 
     /** Alarms waiting for an answer, newest last; the page shows one at a time */
@@ -90,7 +94,7 @@ class AlarmActivity : ComponentActivity() {
                 ringing.firstOrNull()?.let { alarm ->
                     BackHandler { snooze(alarm) }
                     AlarmPage(
-                        alarm.groupName, alarm.name, alarm.notes, alarm.reminder,
+                        alarm,
                         onDone = {
                             engine.markDone(alarm.taskId, alarm.date)
                             silence(alarm)
@@ -114,7 +118,8 @@ class AlarmActivity : ComponentActivity() {
             groupName = intent.getStringExtra(EXTRA_GROUP),
             name = intent.getStringExtra(EXTRA_NAME).orEmpty(),
             notes = intent.getStringExtra(EXTRA_NOTES),
-            reminder = intent.getStringExtra(EXTRA_REMINDER).orEmpty(),
+            count = intent.getIntExtra(EXTRA_COUNT, 1),
+            time = intent.getStringExtra(EXTRA_TIME).orEmpty(),
         )
         // An alarm nobody answered yesterday must not hide today's
         ringing = ringing.filter { existing -> existing.date == alarm.date && existing.taskId != alarm.taskId } + alarm
@@ -139,10 +144,7 @@ class AlarmActivity : ComponentActivity() {
 
 @Composable
 private fun AlarmPage(
-    groupName: String?,
-    name: String,
-    notes: String?,
-    reminder: String,
+    alarm: AlarmActivity.Ringing,
     onDone: () -> Unit,
     onSnooze: () -> Unit,
 ) {
@@ -163,16 +165,26 @@ private fun AlarmPage(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(64.dp),
                 )
-                groupName?.let {
+                alarm.groupName?.let {
                     Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 }
-                Text(name, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
-                notes?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
-                Text(
-                    reminder,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(alarm.name, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "Reminder ${alarm.count} · due since",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        alarm.time,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                alarm.notes?.let {
+                    Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                }
             }
             Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
                 Text("Done", style = MaterialTheme.typography.headlineSmall)

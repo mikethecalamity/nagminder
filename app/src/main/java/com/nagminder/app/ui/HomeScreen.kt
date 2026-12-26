@@ -1,7 +1,6 @@
 package com.nagminder.app.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -45,11 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -72,12 +68,9 @@ import com.nagminder.app.label
 import com.nagminder.app.missedOn
 import com.nagminder.app.occurrence
 import com.nagminder.app.state
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 private const val MINUTE_MILLIS = 60_000L
@@ -118,7 +111,7 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
                 title = { Text("NagMinder") },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                     }
                 },
             )
@@ -144,7 +137,7 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
         }
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { SectionTitle("Today") }
@@ -203,7 +196,7 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
     deleteGroup?.let { group ->
         ConfirmDialog(
             title = "Delete ${group.name}?",
-            text = "Its tasks are kept, with the group's dates.",
+            text = "Its tasks are kept, with the group's dates",
             confirmLabel = "Delete",
             destructive = true,
             onDismiss = { deleteGroup = null },
@@ -224,7 +217,8 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
 @Composable
 private fun GroupTitle(group: Group, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Edit group", onClick = onClick).padding(vertical = 8.dp),
+        Modifier.padding(top = 12.dp).fillMaxWidth().clickable(onClickLabel = "Edit group", onClick = onClick)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -238,7 +232,7 @@ private fun GroupTitle(group: Group, onClick: () -> Unit) {
             }
         }
         Icon(
-            Icons.Filled.Edit,
+            Icons.Outlined.Edit,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
@@ -273,8 +267,9 @@ private fun TodayRow(
         OccurrenceState.Upcoming -> "Upcoming" to MaterialTheme.colorScheme.onSurfaceVariant
         is OccurrenceState.Nagging -> {
             val snoozeEnd = snoozedUntil?.atZone(occurrence.firstAt.zone)?.toLocalTime()?.label()
-            val text = if (snoozeEnd == null) "Reminding (${state.count})" else "Snoozed until $snoozeEnd"
-            text to MaterialTheme.colorScheme.primary
+            // The only accent on the list, so it shows what needs attention now
+            if (snoozeEnd == null) "Reminder ${state.count}" to MaterialTheme.colorScheme.primary
+            else "Snoozed until $snoozeEnd" to MaterialTheme.colorScheme.onSurfaceVariant
         }
         is OccurrenceState.Done ->
             "Done at ${state.at.toLocalTime().label()}" to MaterialTheme.colorScheme.onSurfaceVariant
@@ -310,12 +305,14 @@ private fun TaskRow(task: Task, today: LocalDate, showDates: Boolean, onClick: (
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(task.name, style = MaterialTheme.typography.bodyLarge)
-                DayDots(task.days)
+                WeekStrip(task.days, today.dayOfWeek)
                 val dates = if (showDates) task.window.label() else null
                 val note = when {
                     !task.enabled -> "Paused"
                     task.hasDaysLeft(today) -> dates
-                    else -> listOfNotNull("Ended", dates).joinToString(" · ")
+                    task.window.end?.isBefore(today) != true -> "No days left in its dates"
+                    showDates -> "Ended ${task.window.end.label()}"
+                    else -> "Ended"
                 }
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
@@ -325,34 +322,10 @@ private fun TaskRow(task: Task, today: LocalDate, showDates: Boolean, onClick: (
 }
 
 @Composable
-private fun DayDots(days: Set<DayOfWeek>) {
-    val spoken = days.sorted().joinToString { day -> day.getDisplayName(TextStyle.FULL, Locale.getDefault()) }
-    Row(
-        Modifier.clearAndSetSemantics { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        DayOfWeek.entries.forEach { day ->
-            val active = day in days
-            Box(
-                Modifier.size(22.dp).clip(CircleShape)
-                    .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    day.name.take(1),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (active) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun TimeAndStyle(time: String, style: AlertStyle) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(time, style = MaterialTheme.typography.bodyMedium)
+        // Digits of equal width, so the times line up from row to row
+        Text(time, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
         Icon(
             painterResource(style.icon),
             contentDescription = style.label,
@@ -364,7 +337,7 @@ private fun TimeAndStyle(time: String, style: AlertStyle) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
 }
 
 @get:DrawableRes

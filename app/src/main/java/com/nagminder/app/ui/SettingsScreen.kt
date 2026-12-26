@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -44,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -110,16 +116,12 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     value = settings.quietUntil,
                 ) { picked -> changeTimes { current -> current.copy(quietUntil = picked) } }
                 SettingLabel("Repeat every", "How often a task reminds you until it's done")
-                NAG_INTERVALS.forEach { minutes ->
-                    RadioSetting(intervalLabel(minutes), selected = settings.nagIntervalMinutes == minutes) {
-                        engine.updateSettings { current -> current.copy(nagIntervalMinutes = minutes) }
-                    }
+                IntervalChoice(settings.nagIntervalMinutes) { minutes ->
+                    engine.updateSettings { current -> current.copy(nagIntervalMinutes = minutes) }
                 }
                 SettingLabel("Snooze for", "How long the Snooze button silences a task")
-                NAG_INTERVALS.forEach { minutes ->
-                    RadioSetting(intervalLabel(minutes), selected = settings.snoozeMinutes == minutes) {
-                        engine.updateSettings { current -> current.copy(snoozeMinutes = minutes) }
-                    }
+                IntervalChoice(settings.snoozeMinutes) { minutes ->
+                    engine.updateSettings { current -> current.copy(snoozeMinutes = minutes) }
                 }
                 TimeSetting(
                     label = "Stop repeating at",
@@ -127,11 +129,16 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     value = settings.cutoff,
                 ) { picked -> changeTimes { current -> current.copy(cutoff = picked) } }
                 SettingLabel("Test alerts", "Arrives in 5 seconds. Lock the phone first to see the full-screen alarm.")
-                AlertStyle.entries.forEach { style ->
-                    OutlinedButton(
-                        onClick = { Notifier.scheduleTest(context, style) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Test ${style.label.lowercase()}") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlertStyle.entries.forEach { style ->
+                        OutlinedButton(
+                            onClick = { Notifier.scheduleTest(context, style) },
+                            modifier = Modifier.weight(1f).semantics {
+                                contentDescription = "Test ${style.label.lowercase()}"
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) { Text(style.label) }
+                    }
                 }
             }
 
@@ -215,6 +222,22 @@ private fun TimeSetting(label: String, description: String, value: LocalTime, on
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IntervalChoice(selected: Int, onSelect: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        NAG_INTERVALS.forEachIndexed { index, minutes ->
+            SegmentedButton(
+                selected = selected == minutes,
+                onClick = { onSelect(minutes) },
+                shape = SegmentedButtonDefaults.itemShape(index, NAG_INTERVALS.size),
+                // Four choices leave no room for a check mark
+                icon = { },
+            ) { Text(intervalLabel(minutes), maxLines = 1) }
+        }
+    }
+}
+
 @Composable
 private fun RadioSetting(label: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
@@ -280,7 +303,7 @@ private fun UpdateSection(
             MainViewModel.UpdateState.Downloading -> Text("Downloading…", style = MaterialTheme.typography.bodySmall)
             MainViewModel.UpdateState.NeedsPermission -> {
                 Text(
-                    "Allow \"Install unknown apps\" for NagMinder, then come back and check again.",
+                    "Allow \"Install unknown apps\" for NagMinder, then come back and check again",
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,
                 )

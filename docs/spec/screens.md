@@ -18,6 +18,10 @@ The app has four screens. Each uses Material 3 and follows the chosen theme.
 > **Changed Dec 24, 2026 (0.2.0), while building:** each group is its own section, with its dates and its tasks in weekday order. Tap
 > the group's heading to edit it. Tasks with no group come last, under "Other tasks". A snoozed task shows "Snoozed until
 > 10:45 AM", and a task whose dates are over is dimmed and labeled "Ended".
+>
+> **Changed Dec 26, 2026, by the owner:** the screens were polished without changing what they do. On Home, only a task
+> reminding now is in the accent color, as "Reminder 3"; snoozed, upcoming and done tasks are quiet. The day chips are a
+> gray strip with today circled, and the editor uses the same strip to pick days.
 
 ### 2. Task editor (add and edit)
 
@@ -39,6 +43,8 @@ Show inline notes for the time rules from Features (before quiet hours, after cu
 Shown over the lock screen for Alarm-style tasks (`showWhenLocked`, `turnScreenOn`). Large task name, notes, the due time and the repeat count. Two big buttons: **Done** and **Not now**. Opening the page doesn’t stop the sound by itself; either button does. Its activity is non-exported, excluded from recents and `singleInstance`.
 
 > **Changed Dec 24, 2026 (0.2.0), while building:** the buttons are **Done** and **Snooze**, and the group's name is above the task name.
+>
+> **Changed Dec 26, 2026, by the owner:** the time the task came due is the largest text, under "Reminder 3 · due since".
 
 ### 4. Settings
 
@@ -66,3 +72,6 @@ Build it like item-tracker’s `ui/SettingsScreen.kt`: a scrolling column of `Ca
 > message names the task.
 >
 > **Changed Dec 24, 2026 (0.2.0), while building:** Reminders also has "Snooze for": 15 min, 30 min, 1 hour or 2 hours, default 30 min.
+>
+> **Changed Dec 26, 2026, by the owner:** "Repeat every" and "Snooze for" are each one row of four choices, and the three
+> test buttons share a row.
