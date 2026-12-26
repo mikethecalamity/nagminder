@@ -22,6 +22,16 @@ Both need the Android SDK, which downloads from `dl.google.com`.
   `else` and `catch` on a new line.
 - When an AI makes the same mistake twice, add the rule where it would have seen it, or better, a test that catches it.
 
+## Code graph
+
+[CodeGraph](https://github.com/colbymchenry/codegraph) can answer "what calls this" and "what breaks if I change it" with
+its `codegraph_explore` tool. `.mcp.json` sets it up, and its index stays on your machine.
+
+- If there is no `.codegraph/` folder, build the index first:
+  `CODEGRAPH_TELEMETRY=0 npx -y @colbymchenry/codegraph@1.6.7 init --local-only --yes`
+- Search the code too before you rely on it. It misses calls made through `context.engine`, such as the ones in
+  `AlertReceiver.kt`.
+
 ## Where to look
 
 - [SPEC.md](SPEC.md): what the app does, and which file covers each topic
