@@ -59,7 +59,7 @@ Unchecking a done occurrence in the app deletes its completion. Keep completions
 | Field | Type | Default |
 | --- | --- | --- |
 | `themeMode` | `SYSTEM` \| `LIGHT` \| `DARK` | `SYSTEM` |
-| `quietUntil` | LocalTime | 9:00 AM (no notifications before this) |
+| `quietUntil` | LocalTime | 9:00 AM (no notifications before this, except alarms since 0.3.0) |
 | `nagIntervalMinutes` | Int, one of 15, 30, 60, 120 | 60 |
 | `cutoff` | LocalTime | 00:00 = end of day (midnight) |
 

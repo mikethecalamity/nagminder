@@ -38,7 +38,9 @@ What the user asked for:
 
 One-time (non-repeating) tasks, snooze for a chosen time, per-task nag intervals, task groups or tags, every-other-week schedules, cloud sync and backup. Add them only when asked.
 
-> **Changed Dec 24, 2026 (0.2.0), by the owner:** task groups and snooze are now in the app. Snooze lasts one repeat interval.
+> **Changed Dec 24, 2026 (0.2.0), by the owner:** task groups and snooze are now in the app.
+>
+> **Changed Dec 26, 2026 (0.3.0), by the owner:** Snooze lasts one repeat interval.
 >
 > **Decided Dec 26, 2026, by the owner:** Android's own backup (`allowBackup` in the manifest) stays on, because it can restore
 > tasks on a new phone. The app itself still has no sync or backup.

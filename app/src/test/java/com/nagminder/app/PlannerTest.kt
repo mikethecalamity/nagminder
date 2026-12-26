@@ -104,9 +104,37 @@ internal class PlannerTest {
         "21, 30, 22:00, 2026-12-21T22:00",
     )
     fun snoozeEndTest(hour: Int, minute: Int, cutoff: LocalTime, expected: LocalDateTime) {
-        val end = snoozeEnd(SETTINGS.copy(cutoff = cutoff), at(hour, minute))
+        val end = snoozeEnd(TASK, emptyList(), SETTINGS.copy(cutoff = cutoff), at(hour, minute))
 
         assertThat(end).isEqualTo(expected.atZone(ZONE))
+    }
+
+    @Test
+    fun snoozeEndTestNotReminding() {
+        val nextMorning = at(6, 45, MONDAY.plusDays(1))
+        val alarm = TASK.copy(
+            days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), time = LocalTime.of(7, 0), alertStyle = AlertStyle.ALARM,
+        )
+
+        // Monday's alarm page is still open on Tuesday, just before Tuesday's alarm
+        assertThat(snoozeEnd(alarm, emptyList(), SETTINGS, nextMorning)).isNull()
+        assertThat(snoozeEnd(TASK, doneAt(10, 30), SETTINGS, at(11))).isNull()
+        assertThat(snoozeEnd(TASK, emptyList(), SETTINGS, nextMorning)).isNull()
+    }
+
+    @Test
+    fun planTestAlarmAtMidnight() {
+        val alarm = TASK.copy(
+            days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+            time = LocalTime.MIDNIGHT,
+            alertStyle = AlertStyle.ALARM,
+        )
+
+        // Monday's cutoff and Tuesday's alarm are the same moment
+        val plan = plan(listOf(alarm), emptyList(), SETTINGS, at(23, 30))
+
+        assertThat(plan.nextWake).isEqualTo(at(0, date = MONDAY.plusDays(1)))
+        assertThat(plan.nextWakeIsAlarm).isTrue()
     }
 
     @Test
@@ -115,7 +143,7 @@ internal class PlannerTest {
         val weekdays = TASK.copy(
             days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY),
         )
-        val snoozed = mapOf(ID to snoozeEnd(SETTINGS, at(23, 40)).toInstant())
+        val snoozed = mapOf(ID to requireNotNull(snoozeEnd(weekdays, emptyList(), SETTINGS, at(23, 40))).toInstant())
 
         val midnight = plan(listOf(weekdays), emptyList(), SETTINGS, at(0, date = tuesday), snoozedUntil = snoozed)
         val morning = plan(listOf(weekdays), emptyList(), SETTINGS, at(10, date = tuesday), snoozedUntil = snoozed)

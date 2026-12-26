@@ -98,15 +98,14 @@ class Engine(private val context: Context) {
     }
 
     /**
-     * Silence a task for one repeat interval; an unknown task changes nothing
+     * Silence a task for one repeat interval; changes nothing when the task is not reminding now
      *
      * @param taskId the task id
      */
     fun snooze(taskId: String): Job = scope.launch {
-        if (data.value.tasks.any { task -> task.id == taskId }) {
-            val until = snoozeEnd(settings.value, ZonedDateTime.now())
-            saveSnoozedUntil(snoozedUntil.value + (taskId to until.toInstant()))
-        }
+        val task = data.value.scheduledTasks.firstOrNull { task -> task.id == taskId }
+        val until = task?.let { snoozeEnd(task, data.value.completions, settings.value, ZonedDateTime.now()) }
+        if (until != null) saveSnoozedUntil(snoozedUntil.value + (taskId to until.toInstant()))
         replan()
     }
 

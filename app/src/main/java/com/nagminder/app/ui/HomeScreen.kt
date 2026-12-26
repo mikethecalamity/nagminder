@@ -266,10 +266,14 @@ private fun TodayRow(
     val (label, color) = when (state) {
         OccurrenceState.Upcoming -> "Upcoming" to MaterialTheme.colorScheme.onSurfaceVariant
         is OccurrenceState.Nagging -> {
-            val snoozeEnd = snoozedUntil?.atZone(occurrence.firstAt.zone)?.toLocalTime()?.label()
-            // The only accent on the list, so it shows what needs attention now
-            if (snoozeEnd == null) "Reminder ${state.count}" to MaterialTheme.colorScheme.primary
-            else "Snoozed until $snoozeEnd" to MaterialTheme.colorScheme.onSurfaceVariant
+            val snoozeEnd = snoozedUntil?.atZone(occurrence.firstAt.zone)
+            when {
+                // The only accent on the list, so it shows what needs attention now
+                snoozeEnd == null -> "Reminder ${state.count}" to MaterialTheme.colorScheme.primary
+                snoozeEnd.isBefore(occurrence.cutoffAt) ->
+                    "Snoozed until ${snoozeEnd.toLocalTime().label()}" to MaterialTheme.colorScheme.onSurfaceVariant
+                else -> "Snoozed for today" to MaterialTheme.colorScheme.onSurfaceVariant
+            }
         }
         is OccurrenceState.Done ->
             "Done at ${state.at.toLocalTime().label()}" to MaterialTheme.colorScheme.onSurfaceVariant
