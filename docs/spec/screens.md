@@ -80,3 +80,6 @@ Build it like item-tracker’s `ui/SettingsScreen.kt`: a scrolling column of `Ca
 >
 > **Changed Dec 26, 2026, by the owner:** "Stop repeating at" is now "Stop for the day at", because the old name was
 > unclear. 12:00 AM shows as "Midnight" there, and as "midnight" in the editor.
+>
+> **Changed Dec 26, 2026 (0.3.0), by the owner:** "Snooze for" is gone; Snooze uses "Repeat every". The editor's quiet-hours
+> note doesn't show for alarms.

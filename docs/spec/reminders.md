@@ -23,6 +23,9 @@ Text from the owner's spec of Dec 20, 2026. A quoted note marks what changed sin
 
 One global setting, “Don’t notify before” (`quietUntil`, default 9:00 AM). Nothing alerts between midnight and that time, for any style. Notifications the app owes during that window are sent at `quietUntil`.
 
+> **Changed Dec 26, 2026 (0.3.0), by the owner:** alarms ignore quiet hours and ring at their set time. Do Not Disturb
+> still silences them.
+
 ## Marking done
 
 - **From the notification:** every notification has a **Done** action button. Tapping it records the completion, removes the notification and cancels further repeats for that occurrence, without opening the app. It must work from the lock screen and from the expanded notification shade on a Pixel.
@@ -35,10 +38,14 @@ One global setting, “Don’t notify before” (`quietUntil`, default 9:00 AM).
 
 > **Added Dec 24, 2026 (0.2.0), by the owner.**
 
-- Snooze silences one task for the length in Settings (30 minutes by default), then it alerts again. After that, repeats
-  follow the usual schedule.
+- Snooze silences one task for one repeat interval, then it alerts again. After that, repeats follow the usual schedule.
 - It also works for a task that notifies only once.
-- Saving the task ends its snooze. A snooze never runs past the cutoff.
+- Saving the task ends its snooze. A snooze ends at the cutoff at the latest.
+- A task still not done at the cutoff counts as missed, snoozed or not. It starts again at its usual time on its next
+  chosen day: a Monday to Thursday task missed on Monday comes back on Tuesday.
+
+> **Changed Dec 26, 2026 (0.3.0), by the owner:** Snooze had its own length in Settings (30 minutes by default). It now
+> uses "Repeat every". The owner also confirmed that a missed task waits for its next chosen day.
 
 ## Do Not Disturb
 
@@ -82,7 +89,7 @@ Because every run recomputes from the saved data, a missed or duplicate alarm fi
 
 ### Timing rules
 
-- First alert of the day = max(task `time`, `quietUntil`).
+- First alert of the day = max(task `time`, `quietUntil`). For an Alarm, just `time`, since 0.3.0.
 - Repeats come every `nagIntervalMinutes` after the first alert, while the occurrence is not done and before the cutoff. A cutoff of 00:00 means the end of that day.
 - At the cutoff, clear the notification.
 - Do the arithmetic in the phone’s time zone with `ZonedDateTime`, so daylight-saving days don’t shift or double an alert.

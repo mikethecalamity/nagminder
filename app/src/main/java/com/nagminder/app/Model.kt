@@ -13,7 +13,7 @@ enum class AlertStyle(val label: String, val description: String) {
     SILENT("Silent", "Shows in the notification shade only. No sound or vibration."),
     VIBRATE("Vibrate", "Vibrates and pops up on screen"),
     ALARM("Alarm", "Plays the alarm sound until you respond, and fills the screen when the phone is locked. " +
-        "Stays silent during Do Not Disturb."),
+        "Rings during quiet hours, but not during Do Not Disturb."),
 }
 
 /** Color theme choices */
@@ -40,7 +40,7 @@ data class Group(val id: String = UUID.randomUUID().toString(), val name: String
 /**
  * Hold a task that repeats every week on its chosen days
  *
- * @property time first notification of the day, unless quiet hours push it later
+ * @property time first notification of the day, unless quiet hours push it later, which they never do to an alarm
  * @property nag true to repeat until done or the cutoff, false to notify once
  * @property window the dates the task runs; a task in a group follows the group's dates instead
  * @property groupId the [Group] it belongs to, or null
@@ -85,16 +85,14 @@ data class AppData(
 /**
  * Hold the user's settings
  *
- * @property quietUntil no notifications before this time of day
+ * @property quietUntil no notifications before this time of day, except alarms
  * @property nagIntervalMinutes one of [NAG_INTERVALS]
- * @property snoozeMinutes one of [NAG_INTERVALS]
  * @property cutoff when repeating stops; midnight means the end of the day
  */
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val quietUntil: LocalTime = LocalTime.of(9, 0),
     val nagIntervalMinutes: Int = 60,
-    val snoozeMinutes: Int = 30,
     val cutoff: LocalTime = LocalTime.MIDNIGHT,
 )
 

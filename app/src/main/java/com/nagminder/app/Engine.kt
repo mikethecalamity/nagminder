@@ -3,7 +3,6 @@ package com.nagminder.app
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -99,14 +98,14 @@ class Engine(private val context: Context) {
     }
 
     /**
-     * Silence a task for the snooze time in the settings; an unknown task changes nothing
+     * Silence a task for one repeat interval; an unknown task changes nothing
      *
      * @param taskId the task id
      */
     fun snooze(taskId: String): Job = scope.launch {
         if (data.value.tasks.any { task -> task.id == taskId }) {
-            val until = Instant.now().plus(Duration.ofMinutes(settings.value.snoozeMinutes.toLong()))
-            saveSnoozedUntil(snoozedUntil.value + (taskId to until))
+            val until = snoozeEnd(settings.value, ZonedDateTime.now())
+            saveSnoozedUntil(snoozedUntil.value + (taskId to until.toInstant()))
         }
         replan()
     }

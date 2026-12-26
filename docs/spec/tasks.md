@@ -66,8 +66,7 @@ Unchecking a done occurrence in the app deletes its completion. Keep completions
 Store tasks and completions together in one `data.json`, written atomically (write a temp file, then rename). Keep a parse-safe loader: a corrupt file must not crash the app. Rename it to `data.corrupt-<timestamp>.json` and start empty.
 
 > **Changed Dec 24, 2026 (0.2.0):** `Task` also has `window` (first and last day, both optional) and `groupId` (optional).
-> `Group` is a fourth kind of record: `id`, `name`, `window`. `Settings` also has `snoozeMinutes` (15, 30, 60 or 120;
-> default 30). `data.json` holds groups too.
+> `Group` is a fourth kind of record: `id`, `name`, `window`. `data.json` holds groups too.
 >
 > `Missed` is worked out from a task's current days, dates and pause state, so a task edited since then can be listed
 > wrongly.

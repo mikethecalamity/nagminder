@@ -180,7 +180,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
                             "Pick an earlier time, or change \"Stop for the day at\" in Settings.",
                         MaterialTheme.colorScheme.error,
                     )
-                    time < settings.quietUntil -> Note(
+                    time < settings.quietUntil && alertStyle != AlertStyle.ALARM -> Note(
                         "Quiet hours last until ${settings.quietUntil.label()}, so the first reminder comes then",
                     )
                 }

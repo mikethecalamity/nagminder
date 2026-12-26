@@ -88,6 +88,44 @@ internal class PlannerTest {
     }
 
     @Test
+    fun planTestAlarmIgnoresQuietHours() {
+        val alarm = TASK.copy(time = LocalTime.of(7, 0), alertStyle = AlertStyle.ALARM)
+
+        val plan = plan(listOf(alarm), emptyList(), SETTINGS, at(7))
+
+        assertThat(plan.postNow).containsExactly(Due(alarm, MONDAY, 1, at(7)))
+        assertThat(plan.nextWake).isEqualTo(at(8))
+    }
+
+    @ParameterizedTest(name = "snoozed at {0}:{1} with cutoff {2} ends at {3}")
+    @CsvSource(
+        "10, 5, 00:00, 2026-12-21T11:05",
+        "23, 40, 00:00, 2026-12-22T00:00",
+        "21, 30, 22:00, 2026-12-21T22:00",
+    )
+    fun snoozeEndTest(hour: Int, minute: Int, cutoff: LocalTime, expected: LocalDateTime) {
+        val end = snoozeEnd(SETTINGS.copy(cutoff = cutoff), at(hour, minute))
+
+        assertThat(end).isEqualTo(expected.atZone(ZONE))
+    }
+
+    @Test
+    fun planTestSnoozedOvernightStartsAgainNextDay() {
+        val tuesday = MONDAY.plusDays(1)
+        val weekdays = TASK.copy(
+            days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY),
+        )
+        val snoozed = mapOf(ID to snoozeEnd(SETTINGS, at(23, 40)).toInstant())
+
+        val midnight = plan(listOf(weekdays), emptyList(), SETTINGS, at(0, date = tuesday), snoozedUntil = snoozed)
+        val morning = plan(listOf(weekdays), emptyList(), SETTINGS, at(10, date = tuesday), snoozedUntil = snoozed)
+
+        assertThat(midnight.postNow).isEmpty()
+        assertThat(midnight.nextWake).isEqualTo(at(10, date = tuesday))
+        assertThat(morning.postNow).containsExactly(Due(weekdays, tuesday, 1, at(10, date = tuesday)))
+    }
+
+    @Test
     fun planTestMidnightCutoff() {
         val midnight = at(0, date = MONDAY.plusDays(1))
 

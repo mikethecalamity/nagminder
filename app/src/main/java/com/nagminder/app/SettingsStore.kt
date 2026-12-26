@@ -9,7 +9,6 @@ object SettingsStore {
     private const val THEME_MODE = "themeMode"
     private const val QUIET_UNTIL = "quietUntil"
     private const val NAG_INTERVAL_MINUTES = "nagIntervalMinutes"
-    private const val SNOOZE_MINUTES = "snoozeMinutes"
     private const val CUTOFF = "cutoff"
     private const val ASKED_NOTIFICATION_PERMISSION = "askedNotificationPermission"
 
@@ -27,7 +26,6 @@ object SettingsStore {
             themeMode = ThemeMode.entries.firstOrNull { mode -> mode.name == themeName } ?: defaults.themeMode,
             quietUntil = preferences.getString(QUIET_UNTIL, null)?.let(LocalTime::parse) ?: defaults.quietUntil,
             nagIntervalMinutes = preferences.getInt(NAG_INTERVAL_MINUTES, defaults.nagIntervalMinutes),
-            snoozeMinutes = preferences.getInt(SNOOZE_MINUTES, defaults.snoozeMinutes),
             cutoff = preferences.getString(CUTOFF, null)?.let(LocalTime::parse) ?: defaults.cutoff,
         )
     }
@@ -43,7 +41,6 @@ object SettingsStore {
             .putString(THEME_MODE, settings.themeMode.name)
             .putString(QUIET_UNTIL, settings.quietUntil.toString())
             .putInt(NAG_INTERVAL_MINUTES, settings.nagIntervalMinutes)
-            .putInt(SNOOZE_MINUTES, settings.snoozeMinutes)
             .putString(CUTOFF, settings.cutoff.toString())
             .apply()
     }

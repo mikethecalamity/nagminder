@@ -71,4 +71,4 @@ Cover at least these cases. Each test builds tasks, completions, settings and a 
 
 Keep item-tracker’s Updater tests (`UpdaterTest.kt`) with the new URL.
 
-The phone checks and open questions are in [TODO.md](../../TODO.md).
+The phone checks are in [TODO.md](../../TODO.md).

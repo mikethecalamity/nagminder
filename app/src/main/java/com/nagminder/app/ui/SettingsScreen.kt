@@ -113,20 +113,16 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             Section("Reminders") {
                 TimeSetting(
                     label = "Don't notify before",
-                    description = "Quiet hours. Anything due earlier waits until this time.",
+                    description = "Quiet hours. Anything due earlier waits until this time, except alarms.",
                     value = settings.quietUntil,
                 ) { picked -> changeTimes { current -> current.copy(quietUntil = picked) } }
-                SettingLabel("Repeat every", "How often a task reminds you until it's done")
+                SettingLabel("Repeat every", "How often a task reminds you until it's done, and how long Snooze waits")
                 IntervalChoice(settings.nagIntervalMinutes) { minutes ->
                     engine.updateSettings { current -> current.copy(nagIntervalMinutes = minutes) }
                 }
-                SettingLabel("Snooze for", "How long the Snooze button silences a task")
-                IntervalChoice(settings.snoozeMinutes) { minutes ->
-                    engine.updateSettings { current -> current.copy(snoozeMinutes = minutes) }
-                }
                 TimeSetting(
                     label = "Stop for the day at",
-                    description = "Reminders go quiet then. Anything not done counts as missed.",
+                    description = "Anything not done comes back the next scheduled day",
                     value = settings.cutoff,
                 ) { picked -> changeTimes { current -> current.copy(cutoff = picked) } }
                 SettingLabel("Test alerts", "Arrives in 5 seconds. Lock the phone first to see the full-screen alarm.")

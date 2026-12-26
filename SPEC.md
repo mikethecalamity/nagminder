@@ -10,7 +10,7 @@ Text from the owner's spec of Dec 20, 2026. A quoted note marks what changed sin
 | Alert styles, repeats, snooze, quiet hours, Do Not Disturb, timing, notifications | [docs/spec/reminders.md](docs/spec/reminders.md) |
 | Home, task editor, alarm page, settings | [docs/spec/screens.md](docs/spec/screens.md) |
 | Tools, signing, versions, updater, build order, tests | [docs/spec/build-and-release.md](docs/spec/build-and-release.md) |
-| Phone checks and open questions | [TODO.md](TODO.md) |
+| Phone checks | [TODO.md](TODO.md) |
 
 ## Overview
 
@@ -38,7 +38,7 @@ What the user asked for:
 
 One-time (non-repeating) tasks, snooze for a chosen time, per-task nag intervals, task groups or tags, every-other-week schedules, cloud sync and backup. Add them only when asked.
 
-> **Changed Dec 24, 2026 (0.2.0), by the owner:** task groups and snooze are now in the app. Snooze uses one length from Settings.
+> **Changed Dec 24, 2026 (0.2.0), by the owner:** task groups and snooze are now in the app. Snooze lasts one repeat interval.
 >
 > **Decided Dec 26, 2026, by the owner:** Android's own backup (`allowBackup` in the manifest) stays on, because it can restore
 > tasks on a new phone. The app itself still has no sync or backup.

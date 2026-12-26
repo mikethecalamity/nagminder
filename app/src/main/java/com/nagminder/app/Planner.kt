@@ -104,6 +104,17 @@ fun plan(
     )
 }
 
+/**
+ * Decide when a snooze that starts now ends: one repeat interval later, or at the cutoff if that comes first, so it
+ * never delays the task's next day
+ *
+ * @param settings the user's [Settings]
+ * @param now the current time
+ * @return the end of the snooze
+ */
+fun snoozeEnd(settings: Settings, now: ZonedDateTime): ZonedDateTime =
+    minOf(now.plusMinutes(settings.nagIntervalMinutes.toLong()), cutoffOn(now.toLocalDate(), settings, now.zone))
+
 /** Check whether a snooze that lasts until this time is still running */
 fun Instant.isSnoozeAt(now: ZonedDateTime): Boolean =
     isAfter(now.toInstant()) && !isAfter(now.toInstant().plus(MAX_SNOOZE))
@@ -128,10 +139,13 @@ fun Task.hasDaysLeft(from: LocalDate): Boolean {
  */
 fun occurrence(task: Task, date: LocalDate, settings: Settings, zone: ZoneId): Occurrence? {
     if (!task.isDueOn(date)) return null
-    val cutoffAt = if (settings.cutoff == LocalTime.MIDNIGHT) date.plusDays(1).atStartOfDay(zone)
-    else date.atTime(settings.cutoff).atZone(zone)
-    return Occurrence(task, date, date.atTime(maxOf(task.time, settings.quietUntil)).atZone(zone), cutoffAt)
+    val firstTime = if (task.alertStyle == AlertStyle.ALARM) task.time else maxOf(task.time, settings.quietUntil)
+    return Occurrence(task, date, date.atTime(firstTime).atZone(zone), cutoffOn(date, settings, zone))
 }
+
+private fun cutoffOn(date: LocalDate, settings: Settings, zone: ZoneId): ZonedDateTime =
+    if (settings.cutoff == LocalTime.MIDNIGHT) date.plusDays(1).atStartOfDay(zone)
+    else date.atTime(settings.cutoff).atZone(zone)
 
 /**
  * Work out where an occurrence stands
