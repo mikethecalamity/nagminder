@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nagminder.app.ui.NagMinderTheme
 import com.nagminder.app.ui.isDark
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /** Fill the screen for an Alarm-style task, over the lock screen */
 class AlarmActivity : ComponentActivity() {
@@ -121,8 +122,20 @@ class AlarmActivity : ComponentActivity() {
             count = intent.getIntExtra(EXTRA_COUNT, 1),
             time = intent.getStringExtra(EXTRA_TIME).orEmpty(),
         )
-        // An alarm nobody answered yesterday must not hide today's
-        ringing = ringing.filter { existing -> existing.date == alarm.date && existing.taskId != alarm.taskId } + alarm
+        // An old alarm nobody answered must not hide this one, but another that is still due has to stay
+        ringing = ringing.filter { existing -> existing.taskId != alarm.taskId && isReminding(existing) } + alarm
+    }
+
+    private fun isReminding(alarm: Ringing): Boolean {
+        val now = ZonedDateTime.now()
+        val task = engine.data.value.scheduledTasks.firstOrNull { task -> task.id == alarm.taskId }
+            // A test alarm has no saved task
+            ?: return alarm.date == now.toLocalDate()
+        val settings = engine.settings.value
+        return currentOccurrences(task, settings, now).any { occurrence ->
+            occurrence.date == alarm.date &&
+                occurrence.state(engine.data.value.completions, settings, now) is OccurrenceState.Nagging
+        }
     }
 
     private fun snooze(alarm: Ringing) {

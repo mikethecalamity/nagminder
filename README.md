@@ -37,8 +37,8 @@ Open the folder in a current Android Studio (the build uses Gradle 9.1 and Andro
 - **Tasks** repeat weekly on the days you choose. Each has a time and an alert style: *Silent* (shade only),
   *Vibrate* (pops up), or *Alarm* (loops the alarm sound, and fills the screen when the phone is locked).
 - **Keep reminding until done** repeats the alert at the interval in Settings (every hour by default) until you mark the
-  task done or the day's cutoff passes (midnight by default, or as late as the next morning). A task not done by then is missed and starts again on
-  its next chosen day.
+  task done or reach "Stop for the day at" (midnight by default, or as late as the next morning). A task not done by
+  then is missed and starts again on its next chosen day.
 - **Groups** hold tasks that belong together, such as a league. A group's start and end dates apply to all its tasks, so
   a season is set in one place, and its name is on every reminder. A task without a group can have its own dates.
 - **Done** is on every notification, including on the lock screen, and as a checkbox in the app. Swiping a notification
@@ -46,7 +46,7 @@ Open the folder in a current Android Studio (the build uses Gradle 9.1 and Andro
 - **Snooze** silences a task for one repeat interval, then it reminds you again.
 - **Do Not Disturb** silences every style, including Alarm. Reminders still arrive in the shade, and an alarm that keeps
   reminding rings again at its next repeat after Do Not Disturb ends.
-- **Quiet hours:** only alarms ring between midnight and "Don't notify before" (9:00 AM by default). Everything else
-  waits until then.
+- **Quiet hours:** only alarms ring between "Stop for the day at" and "Don't notify before" (9:00 AM by default).
+  Everything else waits until then.
 
 More detail: [SPEC.md](SPEC.md) says what the app does and where each topic is written down.

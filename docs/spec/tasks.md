@@ -59,7 +59,7 @@ Unchecking a done occurrence in the app deletes its completion. Keep completions
 | Field | Type | Default |
 | --- | --- | --- |
 | `themeMode` | `SYSTEM` \| `LIGHT` \| `DARK` | `SYSTEM` |
-| `quietUntil` | LocalTime | 9:00 AM (no notifications before this, except alarms since 0.3.0) |
+| `quietUntil` | LocalTime | 9:00 AM (no task starts before this, except alarms since 0.3.0) |
 | `nagIntervalMinutes` | Int, one of 15, 30, 60, 120 | 60 |
 | `cutoff` | LocalTime | 00:00 = end of day (midnight) |
 
@@ -70,3 +70,6 @@ Store tasks and completions together in one `data.json`, written atomically (wri
 >
 > `Missed` is worked out from a task's current days, dates and pause state, so a task edited since then can be listed
 > wrongly.
+>
+> **Changed Dec 26, 2026 (0.3.1), by the owner:** `cutoff` can be after midnight, so an occurrence can still be reminding on
+> the next date. See [Timing rules](reminders.md#timing-rules).

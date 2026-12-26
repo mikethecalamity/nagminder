@@ -25,6 +25,9 @@ One global setting, “Don’t notify before” (`quietUntil`, default 9:00 AM).
 
 > **Changed Dec 26, 2026 (0.3.0), by the owner:** alarms ignore quiet hours and ring at their set time. Do Not Disturb
 > still silences them.
+>
+> **Changed Dec 26, 2026 (0.3.1), by the owner:** repeats can run past midnight until "Stop for the day at", so quiet
+> hours last from that time until `quietUntil`.
 
 ## Marking done
 
@@ -40,7 +43,7 @@ One global setting, “Don’t notify before” (`quietUntil`, default 9:00 AM).
 
 - Snooze silences one task for one repeat interval, then it alerts again. After that, repeats follow the usual schedule.
 - It also works for a task that notifies only once.
-- Saving the task ends its snooze. A snooze ends at the cutoff at the latest, and Home then says "Snoozed for today".
+- Saving the task ends its snooze. A snooze ends at the cutoff at the latest, and Home then says "Snoozed until its next day".
 - Only a task that is reminding now can be snoozed, so an alarm page left open overnight can't delay the next alert.
 - A task still not done at the cutoff counts as missed, snoozed or not. It starts again at its usual time on its next
   chosen day: a Monday to Thursday task missed on Monday comes back on Tuesday.

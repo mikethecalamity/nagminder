@@ -85,7 +85,7 @@ data class AppData(
 /**
  * Hold the user's settings
  *
- * @property quietUntil no notifications before this time of day, except alarms
+ * @property quietUntil no task starts reminding before this time of day, except alarms
  * @property nagIntervalMinutes one of [NAG_INTERVALS]
  * @property cutoff when repeating stops; a time before noon, midnight included, is on the next day
  */

@@ -103,6 +103,8 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
     val today = now.toLocalDate()
     val dueToday = data.scheduledTasks.flatMap { task -> currentOccurrences(task, settings, now) }
         .sortedWith(compareBy({ occurrence -> occurrence.firstAt }, { occurrence -> occurrence.task.name.lowercase() }))
+    // A season's last evening can run past midnight, when it has no days left but is not over
+    fun isActive(task: Task) = task.hasDaysLeft(today) || currentOccurrences(task, settings, now).isNotEmpty()
     val missed = missedOn(data, today.minusDays(1), settings, now)
 
     Scaffold(
@@ -167,7 +169,7 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
                 val groupTasks = data.scheduledTasks.filter { task -> task.groupId == group.id }
                     .sortedWith(compareBy({ task -> task.days.min() }, Task::time))
                 items(groupTasks, key = Task::id) { task ->
-                    TaskRow(task, today, showDates = false, onClick = { onEdit(task.id) })
+                    TaskRow(task, today, isActive(task), showDates = false, onClick = { onEdit(task.id) })
                 }
             }
             val otherTasks = data.tasks.filter { task -> data.groupOf(task) == null }
@@ -175,7 +177,7 @@ fun HomeScreen(viewModel: MainViewModel, onEdit: (String) -> Unit, onAdd: () -> 
                 SectionTitle(if (data.groups.isEmpty()) "All tasks" else "Other tasks")
             }
             items(otherTasks.sortedBy { task -> task.name.lowercase() }, key = Task::id) { task ->
-                TaskRow(task, today, showDates = true, onClick = { onEdit(task.id) })
+                TaskRow(task, today, isActive(task), showDates = true, onClick = { onEdit(task.id) })
             }
         }
     }
@@ -274,7 +276,7 @@ private fun TodayRow(
                 snoozeEnd == null -> "Reminder ${state.count}" to MaterialTheme.colorScheme.primary
                 snoozeEnd.isBefore(occurrence.cutoffAt) ->
                     "Snoozed until ${snoozeEnd.toLocalTime().label()}" to MaterialTheme.colorScheme.onSurfaceVariant
-                else -> "Snoozed for today" to MaterialTheme.colorScheme.onSurfaceVariant
+                else -> "Snoozed until its next day" to MaterialTheme.colorScheme.onSurfaceVariant
             }
         }
         is OccurrenceState.Done ->
@@ -303,10 +305,10 @@ private fun TodayRow(
 }
 
 @Composable
-private fun TaskRow(task: Task, today: LocalDate, showDates: Boolean, onClick: () -> Unit) {
+private fun TaskRow(task: Task, today: LocalDate, isActive: Boolean, showDates: Boolean, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(16.dp).alpha(if (task.hasDaysLeft(today)) 1f else INACTIVE_ALPHA),
+            Modifier.padding(16.dp).alpha(if (isActive) 1f else INACTIVE_ALPHA),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,7 +317,7 @@ private fun TaskRow(task: Task, today: LocalDate, showDates: Boolean, onClick: (
                 val dates = if (showDates) task.window.label() else null
                 val note = when {
                     !task.enabled -> "Paused"
-                    task.hasDaysLeft(today) -> dates
+                    isActive -> dates
                     task.window.end?.isBefore(today) != true -> "No days left in its dates"
                     showDates -> "Ended ${task.window.end.label()}"
                     else -> "Ended"

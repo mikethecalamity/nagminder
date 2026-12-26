@@ -10,7 +10,7 @@ The build passing is not enough. The owner checks these on the phone before call
 - [ ] Done in the notification shade (expanded) marks the task done without opening the app; no more repeats come that day.
 - [ ] Done works from the lock screen.
 - [ ] A nagging task repeats on the interval and stops at the cutoff.
-- [ ] Nothing except an alarm alerts before the “Don’t notify before” time.
+- [ ] Between “Stop for the day at” and “Don’t notify before”, nothing alerts except an alarm.
 - [ ] After restarting the phone and unlocking it, due reminders still arrive.
 - [ ] Swiping a nag away doesn’t mark it done; it comes back at the next repeat.
 

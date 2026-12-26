@@ -170,7 +170,7 @@ fun TaskEditor(taskId: String, onClose: () -> Unit) {
                 Text("Dates", style = MaterialTheme.typography.titleSmall)
                 if (group == null) DateWindowFields(window) { window = it }
                 else Note("Set by ${group.name}: ${group.window.label() ?: "all year"}")
-                if (days.isNotEmpty() && enabled && !scheduled.hasDaysLeft(now.toLocalDate())) {
+                if (days.isNotEmpty() && enabled && !startsNow && !scheduled.hasDaysLeft(now.toLocalDate())) {
                     Note("None of the chosen days are left in these dates, so this task won't remind you",
                         MaterialTheme.colorScheme.error)
                 }
