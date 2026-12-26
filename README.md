@@ -41,18 +41,10 @@ Open the folder in a current Android Studio (the build uses Gradle 9.1 and Andro
 - **Groups** hold tasks that belong together, such as a league. A group's start and end dates apply to all its tasks, so
   a season is set in one place, and its name is on every reminder. A task without a group can have its own dates.
 - **Done** is on every notification, including on the lock screen, and as a checkbox in the app. Swiping a notification
-  away doesn't mark the task done; the next repeat brings it back.
+  away doesn't mark the task done; if it keeps reminding, the next repeat brings it back.
 - **Snooze** silences a task for the time in Settings (30 minutes by default), then it reminds you again.
 - **Do Not Disturb** silences every style, including Alarm. Reminders still arrive in the shade, and an alarm that keeps
   reminding rings again at its next repeat after Do Not Disturb ends.
 - **Quiet hours:** nothing alerts between midnight and "Don't notify before" (9:00 AM by default), whatever the style.
 
-### Inside
-
-- `Planner.kt` holds all the timing rules in one pure function, `plan()`: what to post, what to clear, and when to wake
-  up next. The unit tests cover it, including daylight-saving days.
-- `Engine.kt` owns the saved data. It saves each change, runs the planner, and sets one exact alarm for the next wake.
-  It runs again when the alarm fires, the app opens, the phone restarts, the app updates or the clock changes, so a
-  missed alarm corrects itself on the next run.
-- Tasks, groups and completions are in `data.json` in the app's private storage. A file that can't be read is kept as
-  `data.corrupt-<timestamp>.json` and the app starts empty.
+More detail: [SPEC.md](SPEC.md) says what the app does and where each topic is written down.
