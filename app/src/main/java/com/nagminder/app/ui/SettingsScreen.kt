@@ -176,13 +176,13 @@ private fun PermissionsSection(context: Context) {
             context.startActivity(notificationSettings)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PermissionSetting("Exact alarms", "Without it, reminders can arrive late", canSetExactAlarms) {
+            PermissionSetting("Exact alarms", "Needed for reminders to arrive on time", canSetExactAlarms) {
                 context.startActivity(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri))
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             PermissionSetting(
-                "Full-screen alarms", "Without it, alarms still sound but only pop up", canUseFullScreen,
+                "Full-screen alarms", "Needed for alarms to fill the screen when the phone is locked", canUseFullScreen,
             ) {
                 context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri))
             }
