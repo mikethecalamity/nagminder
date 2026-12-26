@@ -8,3 +8,5 @@
   tasks as a corrupt file and start empty. Test it with JSON that lacks the field, as `loadTestSavedBeforeGroups` does.
 - Android never changes a notification channel's sound or importance after creating it. To change either, give the channel
   a new ID in `Notifier.kt` (`alarm_v1` → `alarm_v2`).
+- `ui/TaskEditor.kt` rebuilds the whole task when saving. Carry every new `Task` field over there, or editing a task erases
+  it.
